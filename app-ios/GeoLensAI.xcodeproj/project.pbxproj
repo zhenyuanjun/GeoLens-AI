@@ -37,6 +37,12 @@
 		A10000000000000000000028 /* SampleDetailViewModel.swift in Sources */ = {isa = PBXBuildFile; fileRef = A20000000000000000000029 /* SampleDetailViewModel.swift */; };
 		A10000000000000000000029 /* AIResultViewModel.swift in Sources */ = {isa = PBXBuildFile; fileRef = A20000000000000000000030 /* AIResultViewModel.swift */; };
 		A10000000000000000000030 /* ReportPreviewViewModel.swift in Sources */ = {isa = PBXBuildFile; fileRef = A20000000000000000000031 /* ReportPreviewViewModel.swift */; };
+		A10000000000000000000031 /* AIWorkbenchView.swift in Sources */ = {isa = PBXBuildFile; fileRef = A20000000000000000000032 /* AIWorkbenchView.swift */; };
+		A10000000000000000000032 /* ReportsDashboardView.swift in Sources */ = {isa = PBXBuildFile; fileRef = A20000000000000000000033 /* ReportsDashboardView.swift */; };
+		A10000000000000000000033 /* ScanSession.swift in Sources */ = {isa = PBXBuildFile; fileRef = A20000000000000000000034 /* ScanSession.swift */; };
+		A10000000000000000000034 /* SaveSampleDraft.swift in Sources */ = {isa = PBXBuildFile; fileRef = A20000000000000000000035 /* SaveSampleDraft.swift */; };
+		A10000000000000000000035 /* ProjectPickerViewModel.swift in Sources */ = {isa = PBXBuildFile; fileRef = A20000000000000000000036 /* ProjectPickerViewModel.swift */; };
+		A10000000000000000000036 /* SaveSampleSubmissionViewModel.swift in Sources */ = {isa = PBXBuildFile; fileRef = A20000000000000000000037 /* SaveSampleSubmissionViewModel.swift */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXFileReference section */
@@ -71,6 +77,12 @@
 		A20000000000000000000029 /* SampleDetailViewModel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SampleDetailViewModel.swift; sourceTree = "<group>"; };
 		A20000000000000000000030 /* AIResultViewModel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AIResultViewModel.swift; sourceTree = "<group>"; };
 		A20000000000000000000031 /* ReportPreviewViewModel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ReportPreviewViewModel.swift; sourceTree = "<group>"; };
+		A20000000000000000000032 /* AIWorkbenchView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AIWorkbenchView.swift; sourceTree = "<group>"; };
+		A20000000000000000000033 /* ReportsDashboardView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ReportsDashboardView.swift; sourceTree = "<group>"; };
+		A20000000000000000000034 /* ScanSession.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ScanSession.swift; sourceTree = "<group>"; };
+		A20000000000000000000035 /* SaveSampleDraft.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SaveSampleDraft.swift; sourceTree = "<group>"; };
+		A20000000000000000000036 /* ProjectPickerViewModel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ProjectPickerViewModel.swift; sourceTree = "<group>"; };
+		A20000000000000000000037 /* SaveSampleSubmissionViewModel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SaveSampleSubmissionViewModel.swift; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFrameworksBuildPhase section */
@@ -158,6 +170,8 @@
 			isa = PBXGroup;
 			children = (
 				A20000000000000000000003 /* MockData.swift */,
+				A20000000000000000000034 /* ScanSession.swift */,
+				A20000000000000000000035 /* SaveSampleDraft.swift */,
 			);
 			path = Models;
 			sourceTree = "<group>";
@@ -200,6 +214,8 @@
 			children = (
 				A20000000000000000000010 /* SamplesListView.swift */,
 				A20000000000000000000028 /* SamplesListViewModel.swift */,
+				A20000000000000000000036 /* ProjectPickerViewModel.swift */,
+				A20000000000000000000037 /* SaveSampleSubmissionViewModel.swift */,
 				A20000000000000000000011 /* NewSampleView.swift */,
 				A20000000000000000000012 /* SampleDetailView.swift */,
 				A20000000000000000000029 /* SampleDetailViewModel.swift */,
@@ -218,6 +234,7 @@
 		A40000000000000000000010 /* AIResult */ = {
 			isa = PBXGroup;
 			children = (
+				A20000000000000000000032 /* AIWorkbenchView.swift */,
 				A20000000000000000000014 /* AIResultView.swift */,
 				A20000000000000000000030 /* AIResultViewModel.swift */,
 			);
@@ -227,6 +244,7 @@
 		A40000000000000000000011 /* Reports */ = {
 			isa = PBXGroup;
 			children = (
+				A20000000000000000000033 /* ReportsDashboardView.swift */,
 				A20000000000000000000015 /* ReportPreviewView.swift */,
 				A20000000000000000000031 /* ReportPreviewViewModel.swift */,
 			);
@@ -339,6 +357,12 @@
 				A10000000000000000000028 /* SampleDetailViewModel.swift in Sources */,
 				A10000000000000000000029 /* AIResultViewModel.swift in Sources */,
 				A10000000000000000000030 /* ReportPreviewViewModel.swift in Sources */,
+				A10000000000000000000031 /* AIWorkbenchView.swift in Sources */,
+				A10000000000000000000032 /* ReportsDashboardView.swift in Sources */,
+				A10000000000000000000033 /* ScanSession.swift in Sources */,
+				A10000000000000000000034 /* SaveSampleDraft.swift in Sources */,
+				A10000000000000000000035 /* ProjectPickerViewModel.swift in Sources */,
+				A10000000000000000000036 /* SaveSampleSubmissionViewModel.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};

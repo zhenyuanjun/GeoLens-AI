@@ -3,22 +3,22 @@ import SwiftUI
 struct SettingsView: View {
     var body: some View {
         List {
-            Section("Account") {
-                SettingsRow(title: "Field Geologist", subtitle: "Demo workspace", systemImage: "person.crop.circle")
+            Section("Field Workspace") {
+                SettingsRow(title: "AI Field Geologist", subtitle: "Demo workspace", systemImage: "person.crop.circle")
             }
 
-            Section("Capture Defaults") {
+            Section("Scan Defaults") {
                 SettingsRow(title: "Magnification", subtitle: "50X", systemImage: "scope")
                 SettingsRow(title: "Lighting", subtitle: "LED", systemImage: "lightbulb")
                 SettingsRow(title: "Device", subtitle: "iPhone microscope rig", systemImage: "iphone")
             }
 
-            Section("Output") {
-                SettingsRow(title: "Report Format", subtitle: "PDF", systemImage: "doc.richtext")
+            Section("Field Summary") {
+                SettingsRow(title: "Export Format", subtitle: "PDF metadata stub", systemImage: "doc.richtext")
                 SettingsRow(title: "Units", subtitle: "Metric", systemImage: "ruler")
             }
         }
-        .navigationTitle("Settings")
+        .navigationTitle("Field Setup")
     }
 }
 

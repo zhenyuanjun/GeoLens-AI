@@ -1,12 +1,18 @@
 # GeoLens AI
 
-GeoLens AI is an early MVP for field sample documentation and mineral screening.
-It combines a FastAPI backend with a SwiftUI iOS scaffold so samples, photos,
-AI decision-support results, reports, lab results, and feedback can be modeled
-and reviewed end to end.
+GeoLens AI is an early MVP for an AI-assisted field geology workflow. The v2
+product direction shifts the app from sample-first management to a scan-first
+field AI geologist experience: scan a rock or microscope image, get an AI
+initial read, decide whether to save it as a sample, then produce a field
+summary.
 
-This repository is prepared as the first public-ready project snapshot:
-`v0.1-alpha`.
+The current backend remains the stable v0.1-alpha foundation. The iOS product
+direction is being reshaped toward the v2 scan-first workflow.
+
+V2 product docs:
+
+- `docs/V2_PRODUCT_VISION.md`
+- `docs/V2_IA_AND_USER_FLOW.md`
 
 ## Project Structure
 
@@ -35,6 +41,7 @@ This repository is prepared as the first public-ready project snapshot:
 │   │   ├── Repositories/
 │   │   └── Screens/
 │   └── README.md
+├── docs/                    # Product direction, IA, and user-flow documents
 ├── Geo Lens Ai Prd V0 1.docx
 ├── Geo Lens Ai Db Schema And Wireframe V0 1.docx
 ├── CHANGELOG.md
@@ -170,9 +177,15 @@ http://127.0.0.1:8000/openapi.json
 
 - SwiftUI scaffold
 - Bottom tab navigation
-- Home / Dashboard
+- Home / Mission Control
+- Scan-first flow scaffold
+- Scan Session mock state for Scan -> AI -> Save Sample
+- Save Sample local draft state with inline validation
+- Save Sample confirmation step with future `POST /samples` payload preview
+- Repository-backed project picker for real `project_id` payload preview
+- Controlled Save Sample create wiring through `GeoLensRepository.createSample()`
 - Samples list
-- New Sample form scaffold
+- New Sample / Save Sample form scaffold
 - Sample Detail read-only flow
 - Capture placeholder
 - AI Result read-only flow
@@ -186,6 +199,7 @@ http://127.0.0.1:8000/openapi.json
 
 - No authentication or user session flow yet.
 - iOS create/update flows are not connected yet.
+- Only Save Sample create is wired; other iOS create/update flows are not connected yet.
 - Camera capture is a placeholder.
 - AI Analyze is deterministic mock decision support, not a final assay.
 - Report PDF generation is a metadata/stub flow, not a full layout engine.

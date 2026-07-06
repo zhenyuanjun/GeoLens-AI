@@ -2,6 +2,7 @@ import SwiftUI
 
 struct AIResultView: View {
     @EnvironmentObject private var environment: AppEnvironment
+    @EnvironmentObject private var scanSessionStore: ScanSessionStore
     @StateObject private var viewModel: AIResultViewModel
 
     let sample: SamplePreview
@@ -12,26 +13,39 @@ struct AIResultView: View {
     }
 
     var body: some View {
+        let activeSession = scanSessionStore.readySession
         let result = viewModel.latestResult
         let displaySample = displaySample(result: result)
+        let fieldReadSummary = activeSession?.aiFieldReadSummary ?? result?.textureDescription ?? displaySample.texture
+        let suggestedMinerals = activeSession?.suggestedMinerals ?? displaySample.minerals
+        let recommendation = activeSession?.recommendedNextStep ?? result?.recommendation ?? displaySample.recommendation
 
         ScrollView {
             VStack(spacing: 16) {
                 PageHeader(
-                    title: "AI Result",
-                    subtitle: "Sample \(displaySample.sampleNumber)",
+                    title: "AI Field Read",
+                    subtitle: activeSession == nil ? "Decision support • Sample \(displaySample.sampleNumber)" : "Decision support • Active scan",
                     systemImage: "sparkles"
                 )
 
                 statusBanner
 
                 VStack(spacing: 12) {
-                    SectionBlock(title: "Likely Minerals", systemImage: "square.stack.3d.up") {
-                        mineralsContent(displaySample.minerals)
+                    if let activeSession {
+                        SectionBlock(title: "Scan Session", systemImage: "viewfinder") {
+                            ResultDetailRow(label: "Scan ID", value: String(activeSession.scanID.uuidString.prefix(8)))
+                            ResultDetailRow(label: "Type", value: activeSession.scanType)
+                            ResultDetailRow(label: "Source", value: activeSession.source)
+                            ResultDetailRow(label: "Draft", value: activeSession.linkedSampleDraft.state.rawValue)
+                        }
                     }
 
-                    SectionBlock(title: "Texture", systemImage: "scribble.variable") {
-                        Text(result?.textureDescription ?? displaySample.texture)
+                    SectionBlock(title: "Likely Minerals", systemImage: "square.stack.3d.up") {
+                        mineralsContent(suggestedMinerals)
+                    }
+
+                    SectionBlock(title: "Field Read Summary", systemImage: "scribble.variable") {
+                        Text(fieldReadSummary)
                             .font(.body)
                             .foregroundStyle(.secondary)
                     }
@@ -42,13 +56,17 @@ struct AIResultView: View {
                     }
 
                     SectionBlock(title: "Recommendation", systemImage: "arrow.triangle.branch") {
-                        Text(result?.recommendation ?? displaySample.recommendation)
+                        Text(recommendation)
                             .font(.body)
                             .foregroundStyle(.secondary)
                     }
 
                     SectionBlock(title: "Decision Support", systemImage: "exclamationmark.shield") {
-                        if let result {
+                        if let activeSession {
+                            ResultDetailRow(label: "Confidence", value: "\(Int(activeSession.confidence * 100))%")
+                            ResultDetailRow(label: "Photo type", value: activeSession.photoType)
+                            DetailText(activeSession.temporaryNotes)
+                        } else if let result {
                             ResultDetailRow(label: "Model", value: "\(result.modelName) \(result.modelVersion)")
                             ResultDetailRow(label: "Confidence", value: confidenceText(result.confidenceScore))
 
@@ -62,6 +80,43 @@ struct AIResultView: View {
                         }
 
                         DetailText("AI output supports field screening and documentation. Lab verification remains the source for assay decisions.")
+                    }
+
+                    SectionBlock(title: "Next Step", systemImage: "arrow.triangle.branch") {
+                        NavigationLink {
+                            NewSampleView()
+                        } label: {
+                            ResultActionRow(
+                                title: "Save as sample",
+                                subtitle: activeSession?.linkedSampleDraft.sampleNumber ?? "Create a durable sample record after review",
+                                systemImage: "tray.and.arrow.down"
+                            )
+                        }
+                        .buttonStyle(.plain)
+
+                        NavigationLink {
+                            ReportPreviewView(sample: displaySample)
+                        } label: {
+                            ResultActionRow(
+                                title: "Open field summary",
+                                subtitle: "Preview report metadata and export flow",
+                                systemImage: "doc.richtext"
+                            )
+                        }
+                        .buttonStyle(.plain)
+
+                        if activeSession != nil {
+                            Button(role: .cancel) {
+                                scanSessionStore.cancelSession()
+                            } label: {
+                                ResultActionRow(
+                                    title: "Cancel scan session",
+                                    subtitle: "Clear the transient field read",
+                                    systemImage: "xmark.circle"
+                                )
+                            }
+                            .buttonStyle(.plain)
+                        }
                     }
                 }
                 .padding(.horizontal)
@@ -80,6 +135,15 @@ struct AIResultView: View {
 
     @ViewBuilder
     private var statusBanner: some View {
+        if scanSessionStore.hasSession {
+            scanSessionStatusBanner
+        } else {
+            repositoryStatusBanner
+        }
+    }
+
+    @ViewBuilder
+    private var repositoryStatusBanner: some View {
         switch viewModel.state {
         case .idle:
             EmptyView()
@@ -122,6 +186,45 @@ struct AIResultView: View {
     }
 
     @ViewBuilder
+    private var scanSessionStatusBanner: some View {
+        switch scanSessionStore.status {
+        case .empty:
+            EmptyView()
+        case .loading:
+            HStack(spacing: 10) {
+                ProgressView()
+                Text("Preparing scan field read")
+                    .font(.subheadline)
+                    .foregroundStyle(.secondary)
+                Spacer()
+            }
+            .padding(.horizontal)
+        case .ready:
+            InlineResultState(
+                title: "Active scan session",
+                message: "This AI field read is using the transient scan result.",
+                systemImage: "checkmark.seal"
+            )
+            .padding(.horizontal)
+        case .error(let message):
+            VStack(alignment: .leading, spacing: 10) {
+                InlineResultState(
+                    title: "Scan session error",
+                    message: message,
+                    systemImage: "exclamationmark.triangle"
+                )
+
+                PrimaryButton(title: "Retry scan", systemImage: "arrow.clockwise") {
+                    Task {
+                        await scanSessionStore.retryMockScan()
+                    }
+                }
+            }
+            .padding(.horizontal)
+        }
+    }
+
+    @ViewBuilder
     private func mineralsContent(_ minerals: [MineralPrediction]) -> some View {
         if minerals.isEmpty {
             InlineResultState(
@@ -137,6 +240,10 @@ struct AIResultView: View {
     }
 
     private func loadIfNeeded() async {
+        if scanSessionStore.hasSession {
+            return
+        }
+
         if case .idle = viewModel.state {
             await viewModel.load(repository: environment.repository)
         }
@@ -239,6 +346,36 @@ private struct InlineResultState: View {
             }
 
             Spacer(minLength: 0)
+        }
+    }
+}
+
+private struct ResultActionRow: View {
+    let title: String
+    let subtitle: String
+    let systemImage: String
+
+    var body: some View {
+        HStack(spacing: 10) {
+            Image(systemName: systemImage)
+                .foregroundStyle(.teal)
+                .frame(width: 24)
+
+            VStack(alignment: .leading, spacing: 3) {
+                Text(title)
+                    .font(.subheadline.weight(.semibold))
+                    .foregroundStyle(.primary)
+                Text(subtitle)
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                    .lineLimit(2)
+            }
+
+            Spacer()
+
+            Image(systemName: "chevron.right")
+                .font(.caption.bold())
+                .foregroundStyle(.tertiary)
         }
     }
 }

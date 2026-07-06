@@ -17,8 +17,8 @@ struct ReportPreviewView: View {
         ScrollView {
             VStack(spacing: 16) {
                 PageHeader(
-                    title: "Report Preview",
-                    subtitle: "Sample \(sample.sampleNumber)",
+                    title: "Field Summary",
+                    subtitle: "Export preview • Sample \(sample.sampleNumber)",
                     systemImage: "doc.text.magnifyingglass"
                 )
 
@@ -26,7 +26,7 @@ struct ReportPreviewView: View {
 
                 VStack(spacing: 12) {
                     SectionBlock(title: "Cover", systemImage: "doc.richtext") {
-                        Text("GeoLens AI Field Report")
+                        Text("GeoLens AI Field Summary")
                             .font(.title3.bold())
                         Text("\(sample.project) • \(sample.mineName)")
                             .font(.subheadline)
@@ -42,7 +42,7 @@ struct ReportPreviewView: View {
                         ReportLine(label: "Location", value: sample.location)
                     }
 
-                    SectionBlock(title: "AI Summary", systemImage: "sparkles") {
+                    SectionBlock(title: "AI Field Read", systemImage: "sparkles") {
                         Text(sample.texture)
                             .font(.subheadline)
                             .foregroundStyle(.secondary)
@@ -52,6 +52,12 @@ struct ReportPreviewView: View {
 
                     SectionBlock(title: "Photos", systemImage: "photo.stack") {
                         ReportPhotoStripPlaceholder()
+                    }
+
+                    SectionBlock(title: "Export Notes", systemImage: "square.and.arrow.up") {
+                        Text("Current report support is metadata and preview only. Full PDF layout remains a later workflow.")
+                            .font(.subheadline)
+                            .foregroundStyle(.secondary)
                     }
                 }
                 .padding(.horizontal)
@@ -87,7 +93,7 @@ struct ReportPreviewView: View {
         case .empty:
             InlineReportState(
                 title: "No report metadata",
-                message: "A report preview will use metadata once a report has been generated.",
+                message: "A field summary will use metadata once a report has been generated.",
                 systemImage: "doc.richtext"
             )
             .padding(.horizontal)
@@ -120,7 +126,7 @@ struct ReportPreviewView: View {
         } else {
             InlineReportState(
                 title: "Metadata pending",
-                message: "Report type and URL will appear here when available.",
+                message: "Report type and URL will appear here when available for export.",
                 systemImage: "doc.richtext"
             )
         }

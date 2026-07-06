@@ -18,14 +18,20 @@ struct SampleDetailView: View {
         ScrollView {
             VStack(spacing: 16) {
                 PageHeader(
-                    title: "Sample \(displaySample.sampleNumber)",
-                    subtitle: "\(displaySample.project) • \(displaySample.status)",
-                    systemImage: "cube"
+                    title: "Saved Sample \(displaySample.sampleNumber)",
+                    subtitle: "Created from field scan • \(displaySample.status)",
+                    systemImage: "tray.full"
                 )
 
                 statusBanner
 
                 VStack(spacing: 12) {
+                    SectionBlock(title: "Scan Context", systemImage: "viewfinder") {
+                        DetailRow(label: "Origin", value: "Rock / microscope scan")
+                        DetailRow(label: "Decision", value: displaySample.recommendation)
+                        DetailRow(label: "Potential", value: displaySample.economicPotential)
+                    }
+
                     SectionBlock(title: "Overview", systemImage: "list.bullet.rectangle") {
                         DetailRow(label: "Project", value: displaySample.project)
                         DetailRow(label: "Mine", value: displaySample.mineName)
@@ -41,7 +47,7 @@ struct SampleDetailView: View {
                         photosContent(detail.photos)
                     }
 
-                    SectionBlock(title: "AI Result", systemImage: "sparkles") {
+                    SectionBlock(title: "AI Field Read", systemImage: "sparkles") {
                         aiResultContent(detail)
                     }
 
@@ -49,7 +55,7 @@ struct SampleDetailView: View {
                         labResultContent(detail.labResults)
                     }
 
-                    SectionBlock(title: "Report", systemImage: "doc.richtext") {
+                    SectionBlock(title: "Field Summary", systemImage: "doc.richtext") {
                         reportContent(detail)
                     }
                 }
@@ -144,7 +150,7 @@ struct SampleDetailView: View {
             NavigationLink {
                 AIResultView(sample: detail.sample)
             } label: {
-                Label("Open AI result", systemImage: "chevron.right.circle")
+                Label("Open AI field read", systemImage: "chevron.right.circle")
                     .font(.subheadline.weight(.semibold))
             }
         } else {
@@ -157,7 +163,7 @@ struct SampleDetailView: View {
             NavigationLink {
                 AIResultView(sample: detail.sample)
             } label: {
-                Label("Open AI result placeholder", systemImage: "chevron.right.circle")
+                Label("Open AI field read placeholder", systemImage: "chevron.right.circle")
                     .font(.subheadline.weight(.semibold))
             }
         }
@@ -193,7 +199,7 @@ struct SampleDetailView: View {
         } else {
             InlineEmptyState(
                 title: "No reports",
-                message: "Report metadata will appear here after a report is generated.",
+                message: "Field summary metadata will appear here after a report is generated.",
                 systemImage: "doc.richtext"
             )
         }
@@ -201,7 +207,7 @@ struct SampleDetailView: View {
         NavigationLink {
             ReportPreviewView(sample: detail.sample)
         } label: {
-            Label("Open report preview", systemImage: "chevron.right.circle")
+            Label("Open field summary", systemImage: "chevron.right.circle")
                 .font(.subheadline.weight(.semibold))
         }
     }

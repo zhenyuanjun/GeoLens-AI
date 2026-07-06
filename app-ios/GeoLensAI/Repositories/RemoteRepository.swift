@@ -15,6 +15,10 @@ final class RemoteRepository: GeoLensRepository {
         try await apiClient.send(.listSamples(projectID: projectID), responseType: [SampleDTO].self)
     }
 
+    func createSample(_ request: SampleCreateRequestDTO) async throws -> SampleDTO {
+        try await apiClient.send(.createSample, body: request, responseType: SampleDTO.self)
+    }
+
     func getSample(sampleID: UUID) async throws -> SampleDTO {
         try await apiClient.send(.getSample(sampleID), responseType: SampleDTO.self)
     }

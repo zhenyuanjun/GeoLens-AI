@@ -9,6 +9,7 @@ final class MockRepository: GeoLensRepository {
         UUID(uuidString: "cccccccc-cccc-cccc-cccc-cccccccccc03")!
     ]
     private let timestamp = Date(timeIntervalSince1970: 1_783_000_000)
+    private var createdSamples: [SampleDTO] = []
 
     func listProjects() async throws -> [ProjectDTO] {
         [
@@ -25,7 +26,36 @@ final class MockRepository: GeoLensRepository {
     }
 
     func listSamples(projectID: UUID?) async throws -> [SampleDTO] {
-        sampleDTOs()
+        let samples = createdSamples + sampleDTOs()
+        guard let projectID else {
+            return samples
+        }
+
+        return samples.filter { $0.projectID == projectID }
+    }
+
+    func createSample(_ request: SampleCreateRequestDTO) async throws -> SampleDTO {
+        let sample = SampleDTO(
+            id: UUID(uuidString: "cccccccc-cccc-cccc-cccc-cccccccccc99")!,
+            projectID: request.projectID,
+            sampleNumber: request.sampleNumber,
+            sampleType: request.sampleType,
+            mineName: request.mineName,
+            collectorName: request.collectorName,
+            latitude: request.latitude,
+            longitude: request.longitude,
+            gpsAccuracyM: request.gpsAccuracyM,
+            depthFrom: request.depthFrom,
+            depthTo: request.depthTo,
+            notes: request.notes,
+            status: request.status,
+            createdAt: timestamp,
+            updatedAt: timestamp
+        )
+
+        createdSamples.removeAll { $0.id == sample.id }
+        createdSamples.insert(sample, at: 0)
+        return sample
     }
 
     func getSample(sampleID: UUID) async throws -> SampleDTO {

@@ -8,10 +8,22 @@ struct SamplesListView: View {
         ScrollView {
             VStack(alignment: .leading, spacing: 16) {
                 PageHeader(
-                    title: "Samples",
-                    subtitle: "Recent field records",
+                    title: "Saved Samples",
+                    subtitle: "Archive created after scan decisions",
                     systemImage: "tray.full"
                 )
+
+                NavigationLink {
+                    NewSampleView()
+                } label: {
+                    Label("Save scan as sample", systemImage: "tray.and.arrow.down")
+                        .font(.headline)
+                        .frame(maxWidth: .infinity)
+                        .padding(.vertical, 14)
+                }
+                .buttonStyle(.borderedProminent)
+                .tint(.teal)
+                .padding(.horizontal)
 
                 content
             }
@@ -36,7 +48,7 @@ struct SamplesListView: View {
         case .empty:
             EmptyState(
                 title: "No samples yet",
-                message: "Create a sample draft to start field documentation.",
+                message: "Scan first, then save meaningful AI reads as samples.",
                 systemImage: "tray"
             )
             .padding(.horizontal)

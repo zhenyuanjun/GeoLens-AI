@@ -56,6 +56,36 @@ struct SampleDTO: Codable, Identifiable, Equatable {
     }
 }
 
+struct SampleCreateRequestDTO: Codable, Equatable {
+    let projectID: UUID
+    let sampleNumber: String
+    let sampleType: String?
+    let mineName: String?
+    let collectorName: String?
+    let latitude: Decimal?
+    let longitude: Decimal?
+    let gpsAccuracyM: Decimal?
+    let depthFrom: Decimal?
+    let depthTo: Decimal?
+    let notes: String?
+    let status: String
+
+    enum CodingKeys: String, CodingKey {
+        case projectID = "project_id"
+        case sampleNumber = "sample_number"
+        case sampleType = "sample_type"
+        case mineName = "mine_name"
+        case collectorName = "collector_name"
+        case latitude
+        case longitude
+        case gpsAccuracyM = "gps_accuracy_m"
+        case depthFrom = "depth_from"
+        case depthTo = "depth_to"
+        case notes
+        case status
+    }
+}
+
 struct SamplePhotoDTO: Codable, Identifiable, Equatable {
     let id: UUID
     let sampleID: UUID

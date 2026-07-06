@@ -2,6 +2,8 @@ import SwiftUI
 
 struct AppRootView: View {
     @StateObject private var environment = AppEnvironment()
+    @StateObject private var scanSessionStore = ScanSessionStore()
+    @StateObject private var saveSampleDraftStore = SaveSampleDraftStore()
 
     var body: some View {
         TabView {
@@ -13,6 +15,20 @@ struct AppRootView: View {
             }
 
             NavigationStack {
+                CaptureView()
+            }
+            .tabItem {
+                Label("Scan", systemImage: "viewfinder")
+            }
+
+            NavigationStack {
+                AIWorkbenchView()
+            }
+            .tabItem {
+                Label("AI", systemImage: "sparkles")
+            }
+
+            NavigationStack {
                 SamplesListView()
             }
             .tabItem {
@@ -20,27 +36,15 @@ struct AppRootView: View {
             }
 
             NavigationStack {
-                NewSampleView()
+                ReportsDashboardView()
             }
             .tabItem {
-                Label("New", systemImage: "plus.circle")
-            }
-
-            NavigationStack {
-                CaptureView(sample: MockData.samples[0])
-            }
-            .tabItem {
-                Label("Capture", systemImage: "camera.viewfinder")
-            }
-
-            NavigationStack {
-                SettingsView()
-            }
-            .tabItem {
-                Label("Settings", systemImage: "gearshape")
+                Label("Reports", systemImage: "doc.richtext")
             }
         }
         .tint(.teal)
         .environmentObject(environment)
+        .environmentObject(scanSessionStore)
+        .environmentObject(saveSampleDraftStore)
     }
 }

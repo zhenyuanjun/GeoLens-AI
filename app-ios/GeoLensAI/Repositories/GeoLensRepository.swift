@@ -3,6 +3,7 @@ import Foundation
 protocol GeoLensRepository {
     func listProjects() async throws -> [ProjectDTO]
     func listSamples(projectID: UUID?) async throws -> [SampleDTO]
+    func createSample(_ request: SampleCreateRequestDTO) async throws -> SampleDTO
     func getSample(sampleID: UUID) async throws -> SampleDTO
     func samplePhotos(sampleID: UUID) async throws -> [SamplePhotoDTO]
     func listAIResults(sampleID: UUID) async throws -> [AIResultDTO]
