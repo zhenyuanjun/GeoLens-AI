@@ -1,0 +1,52 @@
+# macOS
+.DS_Store
+
+# Python
+.venv/
+venv/
+env/
+__pycache__/
+*.py[cod]
+*$py.class
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.coverage
+htmlcov/
+*.egg-info/
+dist/
+
+# Environment and local secrets
+.env
+.env.*
+!.env.example
+
+# Databases and local runtime files
+*.db
+*.sqlite
+*.sqlite3
+*.log
+logs/
+
+# Xcode / SwiftUI
+DerivedData/
+build/
+Build/
+*.xcuserdata/
+xcuserdata/
+*.xcuserstate
+*.moved-aside
+*.ipa
+*.dSYM.zip
+*.dSYM
+
+# IDEs
+.idea/
+.vscode/settings.json
+
+# Node / frontend future-proofing
+node_modules/
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+pnpm-debug.log*

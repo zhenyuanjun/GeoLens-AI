@@ -1,0 +1,95 @@
+from __future__ import annotations
+
+from typing import Optional
+from uuid import UUID
+
+from fastapi import APIRouter, Depends, HTTPException, Query, Response, status
+from sqlalchemy import select
+from sqlalchemy.orm import Session
+
+from app.api.openapi_responses import (
+    CREATED_RESPONSE,
+    NO_CONTENT_RESPONSE,
+    OK_RESPONSE,
+    VALIDATION_ERROR_RESPONSE,
+    not_found_response,
+)
+from app.db.session import get_db
+from app.models.project import Project
+from app.models.sample import Sample
+from app.schemas.sample import SampleCreate, SampleRead, SampleUpdate
+
+router = APIRouter(prefix="/samples", tags=["samples"])
+
+
+@router.get("", response_model=list[SampleRead], responses={**OK_RESPONSE, **VALIDATION_ERROR_RESPONSE})
+def list_samples(
+    project_id: Optional[UUID] = Query(default=None),
+    db: Session = Depends(get_db),
+) -> list[Sample]:
+    statement = select(Sample).order_by(Sample.created_at.desc())
+    if project_id is not None:
+        statement = statement.where(Sample.project_id == project_id)
+    return list(db.scalars(statement))
+
+
+@router.post(
+    "",
+    response_model=SampleRead,
+    status_code=status.HTTP_201_CREATED,
+    responses={**CREATED_RESPONSE, **not_found_response("Project not found"), **VALIDATION_ERROR_RESPONSE},
+)
+def create_sample(payload: SampleCreate, db: Session = Depends(get_db)) -> Sample:
+    if db.get(Project, payload.project_id) is None:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Project not found")
+
+    sample = Sample(**payload.model_dump())
+    db.add(sample)
+    db.commit()
+    db.refresh(sample)
+    return sample
+
+
+@router.get(
+    "/{sample_id}",
+    response_model=SampleRead,
+    responses={**OK_RESPONSE, **not_found_response("Sample not found"), **VALIDATION_ERROR_RESPONSE},
+)
+def get_sample(sample_id: UUID, db: Session = Depends(get_db)) -> Sample:
+    sample = db.get(Sample, sample_id)
+    if sample is None:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Sample not found")
+    return sample
+
+
+@router.patch(
+    "/{sample_id}",
+    response_model=SampleRead,
+    responses={**OK_RESPONSE, **not_found_response("Sample not found"), **VALIDATION_ERROR_RESPONSE},
+)
+def update_sample(sample_id: UUID, payload: SampleUpdate, db: Session = Depends(get_db)) -> Sample:
+    sample = db.get(Sample, sample_id)
+    if sample is None:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Sample not found")
+
+    for key, value in payload.model_dump(exclude_unset=True).items():
+        setattr(sample, key, value)
+
+    db.commit()
+    db.refresh(sample)
+    return sample
+
+
+@router.delete(
+    "/{sample_id}",
+    status_code=status.HTTP_204_NO_CONTENT,
+    responses={**NO_CONTENT_RESPONSE, **not_found_response("Sample not found"), **VALIDATION_ERROR_RESPONSE},
+)
+def delete_sample(sample_id: UUID, db: Session = Depends(get_db)) -> Response:
+    sample = db.get(Sample, sample_id)
+    if sample is None:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Sample not found")
+
+    db.delete(sample)
+    db.commit()
+    return Response(status_code=status.HTTP_204_NO_CONTENT)

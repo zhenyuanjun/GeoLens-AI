@@ -1,0 +1,109 @@
+import Foundation
+
+struct SampleDetailData: Equatable {
+    let sample: SamplePreview
+    let photos: [SamplePhotoDTO]
+    let aiResults: [AIResultDTO]
+    let labResults: [LabResultDTO]
+    let reports: [ReportDTO]
+
+    var hasRelatedRecords: Bool {
+        !photos.isEmpty || !aiResults.isEmpty || !labResults.isEmpty || !reports.isEmpty
+    }
+
+    init(
+        sampleDTO: SampleDTO,
+        photos: [SamplePhotoDTO],
+        aiResults: [AIResultDTO],
+        labResults: [LabResultDTO],
+        reports: [ReportDTO],
+        fallback: SamplePreview
+    ) {
+        var displaySample = SamplePreview(dto: sampleDTO, fallback: fallback)
+        if let latestAIResult = aiResults.sorted(by: { $0.createdAt > $1.createdAt }).first {
+            displaySample = displaySample.applying(aiResult: latestAIResult)
+        }
+
+        self.sample = displaySample
+        self.photos = photos.sorted(by: { $0.createdAt > $1.createdAt })
+        self.aiResults = aiResults.sorted(by: { $0.createdAt > $1.createdAt })
+        self.labResults = labResults.sorted(by: { $0.createdAt > $1.createdAt })
+        self.reports = reports.sorted(by: { $0.createdAt > $1.createdAt })
+    }
+
+    private init(sample: SamplePreview) {
+        self.sample = sample
+        self.photos = []
+        self.aiResults = []
+        self.labResults = []
+        self.reports = []
+    }
+
+    static func fallback(for sample: SamplePreview) -> SampleDetailData {
+        SampleDetailData(sample: sample)
+    }
+}
+
+@MainActor
+final class SampleDetailViewModel: ObservableObject {
+    enum State: Equatable {
+        case idle
+        case loading
+        case loaded(SampleDetailData)
+        case empty(SampleDetailData)
+        case failed(String)
+    }
+
+    @Published private(set) var state: State = .idle
+
+    private let initialSample: SamplePreview
+
+    init(initialSample: SamplePreview) {
+        self.initialSample = initialSample
+    }
+
+    var detail: SampleDetailData {
+        if case .loaded(let detail) = state {
+            return detail
+        }
+
+        if case .empty(let detail) = state {
+            return detail
+        }
+
+        return .fallback(for: initialSample)
+    }
+
+    func load(repository: any GeoLensRepository) async {
+        state = .loading
+
+        do {
+            async let sampleDTO = repository.getSample(sampleID: initialSample.id)
+            async let photos = repository.samplePhotos(sampleID: initialSample.id)
+            async let aiResults = repository.listAIResults(sampleID: initialSample.id)
+            async let labResults = repository.labResults(sampleID: initialSample.id)
+            async let reports = repository.listReports(sampleID: initialSample.id)
+
+            let (loadedSample, loadedPhotos, loadedAIResults, loadedLabResults, loadedReports) = try await (
+                sampleDTO,
+                photos,
+                aiResults,
+                labResults,
+                reports
+            )
+
+            let detail = SampleDetailData(
+                sampleDTO: loadedSample,
+                photos: loadedPhotos,
+                aiResults: loadedAIResults,
+                labResults: loadedLabResults,
+                reports: loadedReports,
+                fallback: initialSample
+            )
+
+            state = detail.hasRelatedRecords ? .loaded(detail) : .empty(detail)
+        } catch {
+            state = .failed(error.localizedDescription)
+        }
+    }
+}
