@@ -2,6 +2,7 @@
 
 from app.schemas.ai_result import AIResultRead
 from app.schemas.feedback import FeedbackCreate, FeedbackRead
+from app.schemas.field_observation import CaptureMetadata, FieldObservation, FieldObservationAnalysisRequest
 from app.schemas.lab_result import LabResultCreate, LabResultRead
 from app.schemas.project import ProjectCreate, ProjectRead, ProjectUpdate
 from app.schemas.report import ReportCreate, ReportRead
@@ -12,6 +13,9 @@ __all__ = [
     "AIResultRead",
     "FeedbackCreate",
     "FeedbackRead",
+    "CaptureMetadata",
+    "FieldObservation",
+    "FieldObservationAnalysisRequest",
     "LabResultCreate",
     "LabResultRead",
     "ProjectCreate",

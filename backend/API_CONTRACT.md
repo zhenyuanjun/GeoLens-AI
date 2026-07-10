@@ -82,6 +82,22 @@ final assay or lab result.
 }
 ```
 
+## Field Observation Analysis
+
+| Method | Path | Request | Response | Status |
+| --- | --- | --- | --- | --- |
+| POST | `/analysis/field-observation` | multipart image, optional `field_observation`, optional `capture_metadata` | `FieldObservation` | 200 |
+
+`image` is required and must use an `image/*` content type. `field_observation`
+and `capture_metadata` are optional multipart form fields containing JSON. The
+response uses the iOS `FieldObservation` camelCase JSON shape, including
+`observationID`, `imageID`, `captureMode`, `dominantColors`, `aiSummary`,
+`recommendedAction`, and ISO-8601 `createdAt` / `updatedAt` timestamps.
+
+This route calls the OpenAI Responses API through the isolated backend service
+layer. It requires `OPENAI_API_KEY` in the process environment and never accepts
+API credentials from the request.
+
 ## Reports
 
 | Method | Path | Request | Response | Status |
