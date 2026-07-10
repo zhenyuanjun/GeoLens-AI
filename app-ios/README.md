@@ -5,7 +5,7 @@ SwiftUI scaffold for the GeoLens AI v2 scan-first product direction.
 The app is now organized around the field workflow:
 
 ```text
-Home -> Scan -> AI Field Read -> Save Sample -> Field Summary
+Home -> Capture -> Analyze -> Decide -> Save
 ```
 
 ## Run In Simulator
@@ -18,8 +18,8 @@ Home -> Scan -> AI Field Read -> Save Sample -> Field Summary
 ## Main Navigation
 
 - Home: mission control and today's field mission.
-- Scan: primary scan/camera placeholder and scan-first workflow.
-- AI: AI field read workbench and review queue.
+- Scan: primary capture workflow with camera preview and local photo review.
+- AI: local decision-support screen for whether the current photo is worth saving.
 - Samples: saved sample archive.
 - Reports: field summaries and export previews.
 
@@ -40,9 +40,16 @@ Settings is a secondary utility screen reachable from Mission Control.
 
 ## Data Layer
 
-- `Config/AppConfiguration.swift` controls mock vs remote mode.
-- `Models/ScanSession.swift` owns transient scan session state for the v2 mock flow.
+- `Config/AppConfiguration.swift` controls mock vs remote data, capture, and AI analyzer modes.
+- `Models/ScanSession.swift` owns transient scan session and local AI analysis state.
+- `Models/CaptureMetadata.swift` stores capture mode, timestamp, device model, orientation, and optional magnification for microscope readiness.
+- `Models/StoredCapturedImage.swift` stores the durable local image reference and capture metadata.
+- `Models/CapturedImage.swift` distinguishes camera captures from `photoLibrary` imports before storage.
+- `Models/FieldObservation.swift` stores human and AI observable field features without rock or mineral classification.
+- `Models/AIAnalysis.swift` defines the local AI decision result shape.
 - `Models/SaveSampleDraft.swift` owns local Save Sample form state before backend create exists.
+- `Services/ImageStorageService.swift` persists capture files under Application Support.
+- `Services/FieldObservationStore.swift` persists local observation JSON and supports export packages without embedding image bytes.
 - `Networking/APIClient.swift` owns JSON requests and decoding.
 - `Networking/APIEndpoint.swift` maps backend contract paths.
 - `DTOs/DTOModels.swift` mirrors backend DTOs.
@@ -50,20 +57,107 @@ Settings is a secondary utility screen reachable from Mission Control.
 - `Repositories/MockRepository.swift` returns deterministic local DTO data.
 - `Repositories/RemoteRepository.swift` wraps the backend API client.
 
-Mock mode remains the default for stable demos. Supported read-only flows can
-route through the backend by switching `AppConfiguration.current` to
-`localBackend`.
+`localBackend` is the default development configuration so microscope
+validation calls `POST /analysis/field-observation` through
+`RemoteAIAnalyzer`. `localMock` and `localMockCapture` remain available for
+offline demos and keep `MockAIAnalyzer`.
+
+Runtime override for an Xcode scheme:
+
+```text
+GEOLENS_APP_CONFIGURATION=localMock
+GEOLENS_APP_CONFIGURATION=localBackend
+```
+
+## Backend URL Configuration
+
+All iOS backend routing lives in `Config/AppConfiguration.swift` through
+`BackendEnvironment`:
+
+- `simulator`: defaults to `http://127.0.0.1:8010`.
+- `developmentTunnel`: physical iPhone Debug builds require `GEOLENS_BACKEND_URL`.
+- `production`: Release builds use `GEOLENS_BACKEND_URL` when set, otherwise `https://api.geolens.ai`.
+
+`APIClient` receives only `AppConfiguration.backendBaseURL`, so changing
+backend hosts does not require source edits.
+
+### Development Tunnel Workflow
+
+Run the backend locally:
+
+```bash
+cd backend
+source .venv/bin/activate
+uvicorn app.main:app --host 127.0.0.1 --port 8010 --reload
+```
+
+In another shell, start a tunnel to that local backend. With Cloudflare Tunnel,
+once `cloudflared` is available on your machine:
+
+```bash
+cloudflared tunnel --url http://127.0.0.1:8010
+```
+
+Copy the generated HTTPS URL, for example
+`https://xxxxx.trycloudflare.com`.
+
+Set exactly one iOS configuration value:
+
+```bash
+cp app-ios/Development.xcconfig.example app-ios/Development.xcconfig
+```
+
+Edit `app-ios/Development.xcconfig`:
+
+```text
+GEOLENS_BACKEND_URL = https:/$()/xxxxx.trycloudflare.com
+GEOLENS_DEVELOPMENT_TEAM = YOUR_APPLE_TEAM_ID
+```
+
+Note: xcconfig treats `//` as a comment, so use `https:/$()/` before the host.
+The team ID is optional and is only needed for physical-device code signing.
+`Development.xcconfig` is ignored so neither value is committed.
+
+Alternatively, edit the `GeoLensAI` scheme, open `Run > Arguments`, enable
+`GEOLENS_BACKEND_URL`, and set:
+
+```text
+GEOLENS_BACKEND_URL=https://xxxxx.trycloudflare.com
+```
+
+Launch Xcode, run the app on an iPhone, capture a photo, and choose Analyze.
+The phone talks to the HTTPS tunnel URL, not your Mac's LAN IP. When the tunnel
+URL changes, update only `GEOLENS_BACKEND_URL`.
+
+To point at production without code changes, use the same key:
+
+```text
+GEOLENS_BACKEND_URL=https://api.geolens.ai
+```
+
+Physical iPhone Debug builds reject localhost, `127.0.0.1`, and non-HTTPS
+backend URLs. The simulator may use the localhost default. The app prints the
+active backend environment and URL at startup in the Xcode console.
+
+Run the backend locally with `OPENAI_API_KEY` set. The iOS app only talks to the
+GeoLens backend; it never stores or sends an OpenAI API key.
 
 ## Current Scope
 
 - Scan-first UI scaffold is in place.
-- Scan Session mock state links Scan -> AI Field Read -> Save Sample.
-- Save Sample can edit, validate, save, clear, and reload a local draft in app state.
-- Save Sample includes a review / confirmation step with a future `POST /samples` payload preview.
+- Scan Session state links Capture -> Analyze -> Decide -> Save Sample.
+- `AIAnalyzer` is the analysis abstraction; `MockAIAnalyzer` returns deterministic decision support without uploading images, and `RemoteAIAnalyzer` calls the backend analysis endpoint.
+- Save Sample can edit, validate, and mark a local draft ready in app state.
+- Save Sample shows a local preview only; it does not create a backend sample record from this screen.
 - Save Sample project selection loads through `GeoLensRepository.listProjects()` and writes a real `project_id` into the preview.
-- Confirm & Save creates samples through `GeoLensRepository.createSample()` from a ready payload preview.
 - Samples list and Sample Detail load through the repository.
-- AI Result and Report Preview read through the repository.
-- Camera capture remains a placeholder.
-- Save Sample create wiring supports mock mode and remote `POST /samples`; no other create/update flows are wired yet.
-- No login, real camera capture, external AI API, or model training is included.
+- AI Decision uses the configured analyzer for active captured photos; Report Preview reads through the repository.
+- Camera capture MVP uses `CaptureProvider` with AVFoundation on device and mock capture in Simulator.
+- Scan can import one image from Photos as a secondary path; imported photos are persisted through `ImageStorageService` and enter the same review, observation, analysis, and Save Sample flow.
+- Capture mode supports Rock, Microscope, and Macro; Microscope stores a default `200x` magnification in `CaptureMetadata`.
+- Photo Review supports pinch zoom, double-tap zoom, and pan before analysis.
+- Captured photos create a local `CapturedImage`, persist as `StoredCapturedImage`, and are referenced by `ScanSession`; remote analyzer mode uploads the stored image file to the backend only.
+- Every captured photo creates a local `FieldObservation` linked by image ID. Human notes are editable before analysis and are not overwritten by mock AI updates.
+- Sample Detail includes a lightweight local Observation section for surface, texture, reflective particles, AI summary, and recommended action.
+- Observation export is local JSON containing `FieldObservation`, `CaptureMetadata`, and a `StoredCapturedImage` reference only.
+- No login, direct iOS API key, direct external AI API call, or model training is included. OpenAI credentials stay on the backend.
