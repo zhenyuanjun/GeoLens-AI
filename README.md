@@ -6,8 +6,8 @@ field AI geologist experience: scan a rock or microscope image, get an AI
 initial read, decide whether to save it as a sample, then produce a field
 summary.
 
-The current backend remains the stable v0.1-alpha foundation. The iOS product
-direction is being reshaped toward the v2 scan-first workflow.
+The current `v0.2.0-alpha.1` snapshot connects the iOS capture and field
+observation workflow to backend AI-assisted decision support.
 
 V2 product docs:
 
