@@ -3,17 +3,19 @@ import Foundation
 struct SampleDetailData: Equatable {
     let sample: SamplePreview
     let photos: [SamplePhotoDTO]
+    let observation: FieldObservation?
     let aiResults: [AIResultDTO]
     let labResults: [LabResultDTO]
     let reports: [ReportDTO]
 
     var hasRelatedRecords: Bool {
-        !photos.isEmpty || !aiResults.isEmpty || !labResults.isEmpty || !reports.isEmpty
+        !photos.isEmpty || observation != nil || !aiResults.isEmpty || !labResults.isEmpty || !reports.isEmpty
     }
 
     init(
         sampleDTO: SampleDTO,
         photos: [SamplePhotoDTO],
+        observation: FieldObservation?,
         aiResults: [AIResultDTO],
         labResults: [LabResultDTO],
         reports: [ReportDTO],
@@ -26,6 +28,7 @@ struct SampleDetailData: Equatable {
 
         self.sample = displaySample
         self.photos = photos.sorted(by: { $0.createdAt > $1.createdAt })
+        self.observation = observation
         self.aiResults = aiResults.sorted(by: { $0.createdAt > $1.createdAt })
         self.labResults = labResults.sorted(by: { $0.createdAt > $1.createdAt })
         self.reports = reports.sorted(by: { $0.createdAt > $1.createdAt })
@@ -34,6 +37,7 @@ struct SampleDetailData: Equatable {
     private init(sample: SamplePreview) {
         self.sample = sample
         self.photos = []
+        self.observation = nil
         self.aiResults = []
         self.labResults = []
         self.reports = []
@@ -74,10 +78,12 @@ final class SampleDetailViewModel: ObservableObject {
         return .fallback(for: initialSample)
     }
 
-    func load(repository: any GeoLensRepository) async {
+    func load(repository: any GeoLensRepository, observationStore: FieldObservationStore) async {
         state = .loading
 
         do {
+            try? observationStore.loadAll()
+
             async let sampleDTO = repository.getSample(sampleID: initialSample.id)
             async let photos = repository.samplePhotos(sampleID: initialSample.id)
             async let aiResults = repository.listAIResults(sampleID: initialSample.id)
@@ -91,10 +97,12 @@ final class SampleDetailViewModel: ObservableObject {
                 labResults,
                 reports
             )
+            let observation = observationStore.observations(sampleID: loadedSample.id).first
 
             let detail = SampleDetailData(
                 sampleDTO: loadedSample,
                 photos: loadedPhotos,
+                observation: observation,
                 aiResults: loadedAIResults,
                 labResults: loadedLabResults,
                 reports: loadedReports,

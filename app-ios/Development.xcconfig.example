@@ -1,0 +1,6 @@
+// Copy to Development.xcconfig for machine-local development settings.
+// Example: GEOLENS_BACKEND_URL = https:/$()/xxxxx.trycloudflare.com
+GEOLENS_BACKEND_URL =
+
+// Optional: your Apple Developer team ID for physical-device signing.
+GEOLENS_DEVELOPMENT_TEAM =

@@ -59,6 +59,10 @@ final class MockRepository: GeoLensRepository {
     }
 
     func getSample(sampleID: UUID) async throws -> SampleDTO {
+        if let sample = createdSamples.first(where: { $0.id == sampleID }) {
+            return sample
+        }
+
         if let sample = sampleDTOs().first(where: { $0.id == sampleID }) {
             return sample
         }

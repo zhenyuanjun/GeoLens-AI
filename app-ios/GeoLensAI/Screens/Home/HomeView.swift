@@ -46,12 +46,12 @@ struct HomeView: View {
                     .buttonStyle(.plain)
 
                     NavigationLink {
-                        NewSampleView()
+                        AIWorkbenchView()
                     } label: {
                         MissionRow(
-                            title: "Save scan as sample",
-                            subtitle: "Create a durable record after review",
-                            systemImage: "tray.and.arrow.down"
+                            title: "Review AI decision",
+                            subtitle: "Analyze a captured photo before creating a local draft",
+                            systemImage: "checkmark.seal"
                         )
                     }
                     .buttonStyle(.plain)
@@ -124,7 +124,7 @@ private struct MissionHero: View {
 
             HStack(spacing: 8) {
                 MissionPill(text: sample.mineName, systemImage: "mappin.and.ellipse")
-                MissionPill(text: "Mock mode", systemImage: "switch.2")
+                MissionPill(text: "Field mode", systemImage: "switch.2")
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)

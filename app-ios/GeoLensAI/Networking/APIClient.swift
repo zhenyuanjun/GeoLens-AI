@@ -2,6 +2,31 @@ import Foundation
 
 struct EmptyResponse: Decodable, Equatable {}
 
+struct MultipartFormPart {
+    let name: String
+    let filename: String?
+    let contentType: String?
+    let data: Data
+
+    static func field(name: String, value: String) -> MultipartFormPart {
+        MultipartFormPart(
+            name: name,
+            filename: nil,
+            contentType: nil,
+            data: Data(value.utf8)
+        )
+    }
+
+    static func file(name: String, filename: String, contentType: String, data: Data) -> MultipartFormPart {
+        MultipartFormPart(
+            name: name,
+            filename: filename,
+            contentType: contentType,
+            data: data
+        )
+    }
+}
+
 final class APIClient {
     private let baseURL: URL
     private let urlSession: URLSession
@@ -34,7 +59,7 @@ final class APIClient {
     ) async throws -> Response {
         do {
             let bodyData = try encoder.encode(body)
-            return try await send(endpoint, bodyData: bodyData, responseType: responseType)
+            return try await send(endpoint, bodyData: bodyData, contentType: "application/json", responseType: responseType)
         } catch let error as APIError {
             throw error
         } catch {
@@ -42,12 +67,28 @@ final class APIClient {
         }
     }
 
+    func sendMultipart<Response: Decodable>(
+        _ endpoint: APIEndpoint,
+        parts: [MultipartFormPart],
+        responseType: Response.Type = Response.self
+    ) async throws -> Response {
+        let boundary = "Boundary-\(UUID().uuidString)"
+        let bodyData = makeMultipartBody(parts: parts, boundary: boundary)
+        return try await send(
+            endpoint,
+            bodyData: bodyData,
+            contentType: "multipart/form-data; boundary=\(boundary)",
+            responseType: responseType
+        )
+    }
+
     private func send<Response: Decodable>(
         _ endpoint: APIEndpoint,
         bodyData: Data?,
+        contentType: String? = nil,
         responseType: Response.Type
     ) async throws -> Response {
-        let request = try makeRequest(endpoint, bodyData: bodyData)
+        let request = try makeRequest(endpoint, bodyData: bodyData, contentType: contentType)
         let data: Data
         let response: URLResponse
 
@@ -79,7 +120,7 @@ final class APIClient {
         }
     }
 
-    private func makeRequest(_ endpoint: APIEndpoint, bodyData: Data?) throws -> URLRequest {
+    private func makeRequest(_ endpoint: APIEndpoint, bodyData: Data?, contentType: String?) throws -> URLRequest {
         guard var components = URLComponents(url: baseURL, resolvingAgainstBaseURL: false) else {
             throw APIError.invalidURL
         }
@@ -101,10 +142,32 @@ final class APIClient {
 
         if let bodyData {
             request.httpBody = bodyData
-            request.setValue("application/json", forHTTPHeaderField: "Content-Type")
+            request.setValue(contentType ?? "application/json", forHTTPHeaderField: "Content-Type")
         }
 
         return request
+    }
+
+    private func makeMultipartBody(parts: [MultipartFormPart], boundary: String) -> Data {
+        var body = Data()
+
+        for part in parts {
+            body.append(Data("--\(boundary)\r\n".utf8))
+            var disposition = "Content-Disposition: form-data; name=\"\(part.name)\""
+            if let filename = part.filename {
+                disposition += "; filename=\"\(filename)\""
+            }
+            body.append(Data("\(disposition)\r\n".utf8))
+            if let contentType = part.contentType {
+                body.append(Data("Content-Type: \(contentType)\r\n".utf8))
+            }
+            body.append(Data("\r\n".utf8))
+            body.append(part.data)
+            body.append(Data("\r\n".utf8))
+        }
+
+        body.append(Data("--\(boundary)--\r\n".utf8))
+        return body
     }
 
     private func decodeErrorMessage(from data: Data) -> String? {

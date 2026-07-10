@@ -24,6 +24,8 @@ struct LinkedScanSessionMetadata: Equatable {
     let aiFieldReadSummary: String
     let confidence: Double
     let recommendedNextStep: String
+    let storedImage: StoredCapturedImage?
+    let fieldObservation: FieldObservation?
 }
 
 struct SaveSampleLocalDraft: Equatable {
@@ -67,7 +69,9 @@ struct SaveSampleLocalDraft: Equatable {
             source: session.source,
             aiFieldReadSummary: session.aiFieldReadSummary,
             confidence: session.confidence,
-            recommendedNextStep: session.recommendedNextStep
+            recommendedNextStep: session.recommendedNextStep,
+            storedImage: session.storedImage,
+            fieldObservation: session.fieldObservation
         )
 
         return SaveSampleLocalDraft(
@@ -137,7 +141,7 @@ enum SaveSampleDraftSubmissionError: LocalizedError {
         case .invalidDraft:
             return "Fix the highlighted fields before saving."
         case .notReady:
-            return "Confirm the payload preview before saving."
+            return "Review the field record before keeping this sample."
         case .missingProject:
             return "Select a project before saving."
         }
@@ -191,7 +195,7 @@ final class SaveSampleDraftStore: ObservableObject {
         var errors: [SaveSampleDraftField: String] = [:]
 
         if draft.projectID == nil {
-            errors[.project] = "Project is required before reviewing the future sample create payload."
+            errors[.project] = "Project is required before keeping this sample."
         }
 
         if draft.sampleNumber.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
@@ -251,7 +255,7 @@ final class SaveSampleDraftStore: ObservableObject {
         }
 
         guard case .ready = status else {
-            status = .error("Confirm the payload preview before saving.")
+            status = .error("Review the field record before keeping this sample.")
             throw SaveSampleDraftSubmissionError.notReady
         }
 

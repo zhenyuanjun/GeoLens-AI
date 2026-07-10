@@ -8,20 +8,21 @@ struct NewSampleView: View {
 
     @StateObject private var projectPickerViewModel = ProjectPickerViewModel()
     @StateObject private var submissionViewModel = SaveSampleSubmissionViewModel()
-    @State private var showReady = false
+    @State private var createdSamplePreview: SamplePreview?
+    @State private var savedSampleDestination: SamplePreview?
 
     private let sampleTypes = ["Ore", "Rock", "Core", "Gravel", "Unknown"]
 
     var body: some View {
         Form {
-            Section("Local Draft") {
+            Section("Field Record") {
                 SaveDraftStatusPanel(status: saveSampleDraftStore.status)
             }
 
             linkedScanSection
 
             Section {
-                Label("Convert an AI field read into a saved local sample draft.", systemImage: "tray.and.arrow.down")
+                Label("Prepare the sample record from this field decision.", systemImage: "tray.and.arrow.down")
                     .font(.subheadline)
                     .foregroundStyle(.secondary)
 
@@ -56,7 +57,7 @@ struct NewSampleView: View {
             }
 
             if let linkedScanSession = saveSampleDraftStore.draft.linkedScanSession {
-                Section("AI Field Read") {
+                Section("AI Decision") {
                     Text(linkedScanSession.aiFieldReadSummary)
                         .font(.subheadline)
 
@@ -70,60 +71,9 @@ struct NewSampleView: View {
                     .frame(minHeight: 120)
             }
 
-            reviewSection
-            submissionSection
+            fieldPreviewSection
 
-            Section("Actions") {
-                PrimaryButton(title: "Review Payload Preview", systemImage: "doc.text.magnifyingglass") {
-                    _ = saveSampleDraftStore.beginReview()
-                    submissionViewModel.reset()
-                }
-
-                Button {
-                    if saveSampleDraftStore.confirmReady() {
-                        showReady = true
-                    }
-                } label: {
-                    Label("Confirm Ready", systemImage: "checkmark.seal")
-                }
-                .disabled(saveSampleDraftStore.payloadPreview == nil)
-
-                Button {
-                    Task {
-                        await submitReadyDraft()
-                    }
-                } label: {
-                    Label("Confirm & Save", systemImage: "square.and.arrow.down")
-                }
-                .disabled(!canSubmit || isSubmitting)
-
-                Button {
-                    saveSampleDraftStore.editDraft()
-                    submissionViewModel.reset()
-                } label: {
-                    Label("Edit Draft", systemImage: "pencil")
-                }
-
-                Button {
-                    saveSampleDraftStore.retryFromScanSession(scanSessionStore.readySession)
-                } label: {
-                    Label("Reload from Active Scan", systemImage: "arrow.clockwise")
-                }
-                .disabled(scanSessionStore.readySession == nil)
-
-                Button(role: .destructive) {
-                    saveSampleDraftStore.clearDraft()
-                } label: {
-                    Label("Clear Local Draft", systemImage: "trash")
-                }
-
-                Button(role: .cancel) {
-                    saveSampleDraftStore.cancelEditing()
-                    dismiss()
-                } label: {
-                    Label("Cancel Editing", systemImage: "xmark.circle")
-                }
-            }
+            nextStepSection
         }
         .navigationTitle("Save Sample")
         .onAppear {
@@ -139,7 +89,6 @@ struct NewSampleView: View {
         }
         .onChange(of: saveSampleDraftStore.draft) { _, _ in
             saveSampleDraftStore.markEditing()
-            submissionViewModel.reset()
         }
         .onChange(of: saveSampleDraftStore.draft.projectID) { _, projectID in
             updateSelectedProjectName(projectID: projectID)
@@ -147,10 +96,51 @@ struct NewSampleView: View {
         .onChange(of: saveSampleDraftStore.draft.projectName) { _, _ in
             resolveDraftProjectIfNeeded()
         }
-        .alert("Draft marked ready", isPresented: $showReady) {
-            Button("OK", role: .cancel) {}
-        } message: {
-            Text("This is ready for future POST /samples wiring. No backend record was created.")
+        .navigationDestination(item: $savedSampleDestination) { sample in
+            SampleDetailView(sample: sample, showsSavedConfirmation: true)
+        }
+    }
+
+    @ViewBuilder
+    private var nextStepSection: some View {
+        Section("Next Step") {
+            switch submissionViewModel.state {
+            case .idle:
+                keepSampleButton
+
+                Text("This creates the sample record and opens the saved sample detail.")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+            case .submitting:
+                HStack(spacing: 10) {
+                    ProgressView()
+                    Text("Saving sample")
+                        .font(.subheadline)
+                        .foregroundStyle(.secondary)
+                }
+            case .succeeded:
+                if let createdSamplePreview {
+                    SampleSaveCompletionPanel(sample: createdSamplePreview) {
+                        savedSampleDestination = createdSamplePreview
+                    }
+                } else {
+                    Label("Sample saved successfully.", systemImage: "checkmark.seal.fill")
+                        .font(.subheadline.weight(.semibold))
+                        .foregroundStyle(.green)
+                }
+            case .failed(let message):
+                SaveValidationError(message: "Could not save sample: \(message)")
+                keepSampleButton
+            }
+        }
+    }
+
+    private var keepSampleButton: some View {
+        PrimaryButton(title: "Keep Sample", systemImage: "checkmark.seal") {
+            Task {
+                await keepSample()
+            }
         }
     }
 
@@ -172,7 +162,7 @@ struct NewSampleView: View {
                 }
             }
         case .empty:
-            Label("No projects available. Create or sync a project before reviewing.", systemImage: "folder.badge.questionmark")
+            Label("No projects available. Select or sync a project before keeping this sample.", systemImage: "folder.badge.questionmark")
                 .font(.subheadline)
                 .foregroundStyle(.secondary)
         case .failed(let message):
@@ -194,15 +184,15 @@ struct NewSampleView: View {
     @ViewBuilder
     private var linkedScanSection: some View {
         if let linkedScanSession = saveSampleDraftStore.draft.linkedScanSession {
-            Section("Linked Scan Session") {
-                SaveDraftRow(label: "Scan ID", value: String(linkedScanSession.scanID.uuidString.prefix(8)))
+            Section("Captured Photo") {
+                SaveDraftRow(label: "Photo ID", value: String(linkedScanSession.scanID.uuidString.prefix(8)))
                 SaveDraftRow(label: "Captured", value: linkedScanSession.capturedAt.formatted(date: .abbreviated, time: .shortened))
-                SaveDraftRow(label: "Type", value: "\(linkedScanSession.scanType) / \(linkedScanSession.photoType)")
+                SaveDraftRow(label: "Mode", value: linkedScanSession.photoType.capitalized)
                 SaveDraftRow(label: "Source", value: linkedScanSession.source)
             }
         } else {
-            Section("Linked Scan Session") {
-                Label("No scan session linked", systemImage: "viewfinder")
+            Section("Captured Photo") {
+                Label("No captured photo linked", systemImage: "viewfinder")
                     .font(.subheadline)
                     .foregroundStyle(.secondary)
 
@@ -210,7 +200,7 @@ struct NewSampleView: View {
                     Button {
                         saveSampleDraftStore.retryFromScanSession(scanSessionStore.readySession)
                     } label: {
-                        Label("Use Active Scan", systemImage: "link")
+                        Label("Use Current Photo", systemImage: "link")
                     }
                 }
             }
@@ -218,71 +208,26 @@ struct NewSampleView: View {
     }
 
     @ViewBuilder
-    private var reviewSection: some View {
-        Section("Review / Confirmation") {
+    private var fieldPreviewSection: some View {
+        Section("Field Preview") {
             if let preview = saveSampleDraftStore.payloadPreview {
-                SaveDraftRow(label: "Draft summary", value: draftSummary)
+                SaveDraftRow(label: "Sample summary", value: draftSummary)
 
                 if let linkedScanSession = saveSampleDraftStore.draft.linkedScanSession {
-                    SaveDraftRow(label: "Linked scan", value: "\(String(linkedScanSession.scanID.uuidString.prefix(8))) • \(linkedScanSession.scanType)")
-                    SaveDraftRow(label: "AI field read", value: linkedScanSession.aiFieldReadSummary)
+                    SaveDraftRow(label: "Photo", value: "\(String(linkedScanSession.scanID.uuidString.prefix(8))) • \(linkedScanSession.photoType.capitalized)")
                     SaveDraftRow(label: "Recommended next step", value: linkedScanSession.recommendedNextStep)
                 }
 
-                SaveDraftRow(label: "Future endpoint", value: "\(preview.method) \(preview.path)")
-                Text("Payload preview")
-                    .font(.subheadline.weight(.semibold))
+                SaveDraftRow(label: "Field queue", value: preview.projectDisplayName)
 
-                ForEach(preview.fields) { field in
-                    PayloadPreviewRow(field: field)
-                }
-
-                Text("This preview mirrors the future create request shape. It is not submitted in this scaffold.")
+                Text("This record stays in the field workspace until syncing is added.")
                     .font(.caption)
                     .foregroundStyle(.secondary)
                     .fixedSize(horizontal: false, vertical: true)
             } else {
-                Label("Review is available after required fields pass local validation.", systemImage: "doc.text.magnifyingglass")
+                Label("Complete the required fields, then keep the sample.", systemImage: "doc.text.magnifyingglass")
                     .font(.subheadline)
                     .foregroundStyle(.secondary)
-            }
-        }
-    }
-
-    @ViewBuilder
-    private var submissionSection: some View {
-        Section("Create Sample") {
-            switch submissionViewModel.state {
-            case .idle:
-                Label("Confirm ready, then save this preview through the repository.", systemImage: "square.and.arrow.down")
-                    .font(.subheadline)
-                    .foregroundStyle(.secondary)
-            case .submitting:
-                HStack(spacing: 10) {
-                    ProgressView()
-                    Text("Creating sample")
-                        .font(.subheadline)
-                        .foregroundStyle(.secondary)
-                }
-            case .succeeded(let sample):
-                SaveDraftRow(label: "Created sample", value: "\(sample.sampleNumber) • \(sample.id.uuidString)")
-
-                NavigationLink {
-                    SampleDetailView(sample: SamplePreview(dto: sample, fallback: MockData.samples.first))
-                } label: {
-                    Label("Open Sample Detail", systemImage: "tray.full")
-                }
-            case .failed(let message):
-                SaveValidationError(message: message)
-
-                Button {
-                    Task {
-                        await submitReadyDraft()
-                    }
-                } label: {
-                    Label("Retry create", systemImage: "arrow.clockwise")
-                }
-                .disabled(!canSubmit || isSubmitting)
             }
         }
     }
@@ -292,37 +237,6 @@ struct NewSampleView: View {
         let type = saveSampleDraftStore.draft.sampleType.isEmpty ? "No type" : saveSampleDraftStore.draft.sampleType
         let project = saveSampleDraftStore.draft.projectName.isEmpty ? "No project selected" : saveSampleDraftStore.draft.projectName
         return "\(number) • \(type) • \(project)"
-    }
-
-    private var canSubmit: Bool {
-        guard saveSampleDraftStore.payloadPreview != nil else {
-            return false
-        }
-
-        guard case .ready = saveSampleDraftStore.status else {
-            return false
-        }
-
-        return true
-    }
-
-    private var isSubmitting: Bool {
-        if case .submitting = submissionViewModel.state {
-            return true
-        }
-
-        return false
-    }
-
-    private func submitReadyDraft() async {
-        await submissionViewModel.submit(
-            draftStore: saveSampleDraftStore,
-            repository: environment.repository
-        )
-
-        if submissionViewModel.createdSample != nil {
-            scanSessionStore.markSampleDraftLinked()
-        }
     }
 
     private func loadProjectsIfNeeded() async {
@@ -354,6 +268,110 @@ struct NewSampleView: View {
 
         saveSampleDraftStore.draft.projectName = project.name
     }
+
+    private func keepSample() async {
+        if case .submitting = submissionViewModel.state {
+            return
+        }
+
+        if case .succeeded = submissionViewModel.state {
+            savedSampleDestination = createdSamplePreview
+            return
+        }
+
+        guard saveSampleDraftStore.confirmReady() else {
+            return
+        }
+
+        await submissionViewModel.submit(
+            draftStore: saveSampleDraftStore,
+            repository: environment.repository
+        )
+
+        guard let createdSample = submissionViewModel.createdSample else {
+            return
+        }
+
+        completeSave(createdSample)
+    }
+
+    private func completeSave(_ sample: SampleDTO) {
+        let preview = samplePreview(for: sample)
+        createdSamplePreview = preview
+        scanSessionStore.markSampleDraftLinked()
+        linkCurrentObservation(to: sample.id)
+        savedSampleDestination = preview
+    }
+
+    private func linkCurrentObservation(to sampleID: UUID) {
+        guard let imageID = saveSampleDraftStore.draft.linkedScanSession?.storedImage?.id else {
+            return
+        }
+
+        _ = try? environment.fieldObservationStore.linkObservation(imageID: imageID, sampleID: sampleID)
+    }
+
+    private func samplePreview(for sample: SampleDTO) -> SamplePreview {
+        let draft = saveSampleDraftStore.draft
+        let linkedScanSession = draft.linkedScanSession
+        let fallback = SamplePreview(
+            id: sample.id,
+            sampleNumber: sample.sampleNumber,
+            project: draft.projectName.isEmpty ? "Project \(sample.projectID.uuidString.prefix(8))" : draft.projectName,
+            mineName: draft.mineName.isEmpty ? "Unknown mine" : draft.mineName,
+            collector: draft.collectorName.isEmpty ? "Unassigned" : draft.collectorName,
+            sampleType: draft.sampleType.isEmpty ? "Unknown" : draft.sampleType,
+            status: sample.status.capitalized,
+            location: "Location not recorded",
+            notes: draft.notes.isEmpty ? "No field notes recorded." : draft.notes,
+            texture: linkedScanSession?.aiFieldReadSummary ?? "AI field read saved with sample.",
+            grainSize: "Pending",
+            recommendation: linkedScanSession?.recommendedNextStep ?? "Review saved sample.",
+            economicPotential: "Pending",
+            confidence: linkedScanSession?.confidence ?? 0,
+            minerals: []
+        )
+
+        return SamplePreview(dto: sample, fallback: fallback)
+    }
+}
+
+private struct SampleSaveCompletionPanel: View {
+    let sample: SamplePreview
+    let openSample: () -> Void
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            Label("Sample saved successfully.", systemImage: "checkmark.seal.fill")
+                .font(.subheadline.weight(.semibold))
+                .foregroundStyle(.green)
+
+            Text("\(sample.sampleNumber) is now in the field sample archive.")
+                .font(.caption)
+                .foregroundStyle(.secondary)
+                .fixedSize(horizontal: false, vertical: true)
+
+            Button(action: openSample) {
+                Label("Open Sample", systemImage: "tray.full")
+                    .font(.headline)
+                    .frame(maxWidth: .infinity)
+                    .padding(.vertical, 12)
+            }
+            .buttonStyle(.borderedProminent)
+            .tint(.teal)
+
+            NavigationLink {
+                SamplesListView()
+            } label: {
+                Label("Back to Samples", systemImage: "list.bullet")
+                    .font(.subheadline.weight(.semibold))
+                    .frame(maxWidth: .infinity)
+                    .padding(.vertical, 10)
+            }
+            .buttonStyle(.bordered)
+            .tint(.teal)
+        }
+    }
 }
 
 private struct SaveDraftStatusPanel: View {
@@ -380,13 +398,13 @@ private struct SaveDraftStatusPanel: View {
     private var title: String {
         switch status {
         case .empty:
-            return "Empty"
+            return "Not started"
         case .editing:
-            return "Editing"
+            return "Field notes"
         case .review:
-            return "Review"
+            return "Checked"
         case .ready:
-            return "Ready"
+            return "Kept"
         case .error:
             return "Needs attention"
         }
@@ -395,13 +413,13 @@ private struct SaveDraftStatusPanel: View {
     private var message: String {
         switch status {
         case .empty:
-            return "Start from a scan or enter sample details manually."
+            return "Start from a captured photo or enter sample details manually."
         case .editing:
-            return "Draft changes are local and have not been sent to the backend."
+            return "Fill the field notes before keeping this sample."
         case .review:
-            return "Payload preview is ready for confirmation."
+            return "The field record has enough detail to keep."
         case .ready:
-            return "Draft is confirmed ready for future backend submit."
+            return "This sample is kept in the field workspace."
         case .error(let message):
             return message
         }

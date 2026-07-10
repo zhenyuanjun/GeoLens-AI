@@ -10,7 +10,7 @@ struct AIWorkbenchView: View {
             VStack(spacing: 18) {
                 PageHeader(
                     title: "AI Field Read",
-                    subtitle: "Triage scans before saving samples",
+                    subtitle: "Capture → Analyze → Decide → Save",
                     systemImage: "sparkles"
                 )
 
@@ -24,35 +24,6 @@ struct AIWorkbenchView: View {
 
                     SectionBlock(title: "Active Scan Session", systemImage: "viewfinder") {
                         activeScanSessionContent
-                    }
-
-                    SectionBlock(title: "Pending Review", systemImage: "list.bullet.clipboard") {
-                        ForEach(samples.prefix(2)) { sample in
-                            NavigationLink {
-                                AIResultView(sample: sample)
-                            } label: {
-                                AIQueueRow(sample: sample)
-                            }
-                            .buttonStyle(.plain)
-                        }
-                    }
-
-                    SectionBlock(title: "Decision Queue", systemImage: "arrow.triangle.branch") {
-                        DecisionRow(
-                            title: "Save recommended",
-                            subtitle: "Sample \(samples[0].sampleNumber) has medium potential",
-                            systemImage: "tray.and.arrow.down"
-                        )
-                        DecisionRow(
-                            title: "Retake scan",
-                            subtitle: "Sample \(samples[1].sampleNumber) needs a clearer microscope frame",
-                            systemImage: "camera.macro"
-                        )
-                        DecisionRow(
-                            title: "Export summary",
-                            subtitle: "Sample \(samples[2].sampleNumber) is ready for field report preview",
-                            systemImage: "doc.richtext"
-                        )
                     }
                 }
                 .padding(.horizontal)
@@ -74,36 +45,50 @@ struct AIWorkbenchView: View {
         case .loading:
             HStack(spacing: 10) {
                 ProgressView()
-                Text("Analyzing current scan")
+                Text("Checking current photo")
                     .font(.subheadline)
                     .foregroundStyle(.secondary)
                 Spacer()
             }
         case .ready:
             if let session = scanSessionStore.readySession {
-                NavigationLink {
-                    AIResultView(sample: samples[0])
-                } label: {
-                    ActiveScanRow(session: session)
-                }
-                .buttonStyle(.plain)
+                ActiveScanRow(session: session)
 
-                NavigationLink {
-                    NewSampleView()
-                } label: {
-                    DecisionRow(
-                        title: "Continue to Save Sample",
-                        subtitle: session.linkedSampleDraft.sampleNumber,
-                        systemImage: "tray.and.arrow.down"
-                    )
-                }
-                .buttonStyle(.plain)
-
-                Button(role: .cancel) {
-                    scanSessionStore.cancelSession()
-                } label: {
-                    Label("Cancel session", systemImage: "xmark.circle")
-                        .font(.caption.weight(.semibold))
+                if let result = session.aiAnalysisResult {
+                    if result.shouldSave {
+                        NavigationLink {
+                            NewSampleView()
+                        } label: {
+                            DecisionRow(
+                                title: "Prepare Local Draft",
+                                subtitle: result.recommendation,
+                                systemImage: "tray.and.arrow.down"
+                            )
+                        }
+                        .buttonStyle(.plain)
+                    } else {
+                        NavigationLink {
+                            CaptureView(sample: samples[0])
+                        } label: {
+                            DecisionRow(
+                                title: "Retake Photo",
+                                subtitle: result.recommendation,
+                                systemImage: "camera.viewfinder"
+                            )
+                        }
+                        .buttonStyle(.plain)
+                    }
+                } else {
+                    NavigationLink {
+                        AIResultView(sample: samples[0])
+                    } label: {
+                        DecisionRow(
+                            title: "Analyze Photo",
+                            subtitle: "Run field decision support before saving",
+                            systemImage: "sparkles"
+                        )
+                    }
+                    .buttonStyle(.plain)
                 }
             }
         case .error(let message):
@@ -113,7 +98,7 @@ struct AIWorkbenchView: View {
                 systemImage: "exclamationmark.triangle"
             )
 
-            PrimaryButton(title: "Retry scan", systemImage: "arrow.clockwise") {
+            PrimaryButton(title: "Retake", systemImage: "arrow.clockwise") {
                 Task {
                     await scanSessionStore.retryMockScan()
                 }
@@ -130,11 +115,11 @@ private struct AIWorkbenchAction: View {
                 .foregroundStyle(.indigo)
 
             VStack(alignment: .leading, spacing: 4) {
-                Text("Start a new AI read")
+                Text("Capture and analyze")
                     .font(.headline)
                     .foregroundStyle(.primary)
 
-                Text("Scan first, then decide whether to save")
+                Text("One photo, one local decision")
                     .font(.subheadline)
                     .foregroundStyle(.secondary)
             }

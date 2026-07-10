@@ -5,9 +5,11 @@ struct SampleDetailView: View {
     @StateObject private var viewModel: SampleDetailViewModel
 
     let sample: SamplePreview
+    let showsSavedConfirmation: Bool
 
-    init(sample: SamplePreview) {
+    init(sample: SamplePreview, showsSavedConfirmation: Bool = false) {
         self.sample = sample
+        self.showsSavedConfirmation = showsSavedConfirmation
         _viewModel = StateObject(wrappedValue: SampleDetailViewModel(initialSample: sample))
     }
 
@@ -22,6 +24,10 @@ struct SampleDetailView: View {
                     subtitle: "Created from field scan • \(displaySample.status)",
                     systemImage: "tray.full"
                 )
+
+                if showsSavedConfirmation {
+                    savedConfirmationBanner(displaySample)
+                }
 
                 statusBanner
 
@@ -47,6 +53,10 @@ struct SampleDetailView: View {
                         photosContent(detail.photos)
                     }
 
+                    SectionBlock(title: "Observation", systemImage: "eye") {
+                        observationContent(detail.observation)
+                    }
+
                     SectionBlock(title: "AI Field Read", systemImage: "sparkles") {
                         aiResultContent(detail)
                     }
@@ -69,8 +79,32 @@ struct SampleDetailView: View {
             await loadDetailIfNeeded()
         }
         .refreshable {
-            await viewModel.load(repository: environment.repository)
+            await viewModel.load(
+                repository: environment.repository,
+                observationStore: environment.fieldObservationStore
+            )
         }
+    }
+
+    private func savedConfirmationBanner(_ sample: SamplePreview) -> some View {
+        SectionBlock(title: "Sample Saved", systemImage: "checkmark.seal.fill") {
+            Text("\(sample.sampleNumber) was saved successfully.")
+                .font(.subheadline)
+                .foregroundStyle(.secondary)
+                .fixedSize(horizontal: false, vertical: true)
+
+            NavigationLink {
+                SamplesListView()
+            } label: {
+                Label("Back to Samples", systemImage: "list.bullet")
+                    .font(.subheadline.weight(.semibold))
+                    .frame(maxWidth: .infinity)
+                    .padding(.vertical, 10)
+            }
+            .buttonStyle(.bordered)
+            .tint(.teal)
+        }
+        .padding(.horizontal)
     }
 
     @ViewBuilder
@@ -105,7 +139,10 @@ struct SampleDetailView: View {
 
                 PrimaryButton(title: "Retry", systemImage: "arrow.clockwise") {
                     Task {
-                        await viewModel.load(repository: environment.repository)
+                        await viewModel.load(
+                            repository: environment.repository,
+                            observationStore: environment.fieldObservationStore
+                        )
                     }
                 }
             }
@@ -130,6 +167,23 @@ struct SampleDetailView: View {
                     )
                 }
             }
+        }
+    }
+
+    @ViewBuilder
+    private func observationContent(_ observation: FieldObservation?) -> some View {
+        if let observation {
+            DetailRow(label: "Surface", value: surfaceSummary(observation))
+            DetailRow(label: "Texture", value: observation.texture ?? "Not recorded")
+            DetailRow(label: "Particles", value: boolText(observation.reflectiveParticles))
+            DetailRow(label: "AI Summary", value: observation.aiSummary ?? "Not available")
+            DetailRow(label: "Action", value: observation.recommendedAction ?? "Not available")
+        } else {
+            InlineEmptyState(
+                title: "No observation",
+                message: "Field observations are stored locally after capture.",
+                systemImage: "eye"
+            )
         }
     }
 
@@ -214,8 +268,31 @@ struct SampleDetailView: View {
 
     private func loadDetailIfNeeded() async {
         if case .idle = viewModel.state {
-            await viewModel.load(repository: environment.repository)
+            await viewModel.load(
+                repository: environment.repository,
+                observationStore: environment.fieldObservationStore
+            )
         }
+    }
+
+    private func surfaceSummary(_ observation: FieldObservation) -> String {
+        let values = [
+            observation.weatheringLevel,
+            observation.moisture,
+            observation.surfaceCondition
+        ]
+            .compactMap { $0?.trimmingCharacters(in: .whitespacesAndNewlines) }
+            .filter { !$0.isEmpty }
+
+        return values.isEmpty ? "Not recorded" : values.joined(separator: " • ")
+    }
+
+    private func boolText(_ value: Bool?) -> String {
+        guard let value else {
+            return "Not recorded"
+        }
+
+        return value ? "Visible" : "Not visible"
     }
 
     private func confidenceText(_ value: Decimal?) -> String {

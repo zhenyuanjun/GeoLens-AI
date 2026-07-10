@@ -1,0 +1,6 @@
+// Shared, non-secret build settings. Local overrides belong in the ignored
+// Development.xcconfig file copied from Development.xcconfig.example.
+GEOLENS_BACKEND_URL =
+GEOLENS_DEVELOPMENT_TEAM =
+
+#include? "Development.xcconfig"

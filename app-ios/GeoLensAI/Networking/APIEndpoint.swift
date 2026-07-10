@@ -23,6 +23,7 @@ enum APIEndpoint {
     case listSamplePhotos(sampleID: UUID)
     case deletePhoto(UUID)
     case analyzeSample(sampleID: UUID)
+    case analyzeFieldObservation
     case listAIResults(sampleID: UUID)
     case createReport(sampleID: UUID)
     case listReports(sampleID: UUID)
@@ -38,6 +39,7 @@ enum APIEndpoint {
              .listFeedback:
             return .get
         case .createProject, .createSample, .createSamplePhoto, .analyzeSample,
+             .analyzeFieldObservation,
              .createReport, .createLabResult, .createFeedback:
             return .post
         case .updateProject, .updateSample:
@@ -65,6 +67,8 @@ enum APIEndpoint {
             return "/photos/\(id.uuidString)"
         case .analyzeSample(let sampleID):
             return "/samples/\(sampleID.uuidString)/analyze"
+        case .analyzeFieldObservation:
+            return "/analysis/field-observation"
         case .listAIResults(let sampleID):
             return "/samples/\(sampleID.uuidString)/ai-results"
         case .createReport(let sampleID), .listReports(let sampleID):

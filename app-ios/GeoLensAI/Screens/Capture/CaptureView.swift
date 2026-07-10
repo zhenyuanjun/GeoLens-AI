@@ -1,11 +1,16 @@
+import PhotosUI
 import SwiftUI
 
 struct CaptureView: View {
+    @EnvironmentObject private var environment: AppEnvironment
     @EnvironmentObject private var scanSessionStore: ScanSessionStore
 
     let sample: SamplePreview
 
-    @State private var showCaptured = false
+    @StateObject private var captureViewModel = CaptureViewModel()
+    @State private var selectedCaptureMode: CaptureMode = .rock
+    @State private var selectedPhotoItem: PhotosPickerItem?
+    @State private var navigateToAnalysis = false
 
     init(sample: SamplePreview = MockData.samples[0]) {
         self.sample = sample
@@ -16,89 +21,34 @@ struct CaptureView: View {
             VStack(spacing: 18) {
                 PageHeader(
                     title: "Scan",
-                    subtitle: "Rock or microscope AI field read",
+                    subtitle: "Rock or microscope photo capture",
                     systemImage: "viewfinder"
                 )
 
                 VStack(spacing: 14) {
-                    ScanFlowIndicator()
-
-                    scanSessionStatus
-
-                    ZStack {
-                        RoundedRectangle(cornerRadius: 12)
-                            .fill(.black.gradient)
-                            .aspectRatio(3 / 4, contentMode: .fit)
-
-                        VStack(spacing: 14) {
-                            Image(systemName: "viewfinder")
-                                .font(.system(size: 54, weight: .light))
-                                .foregroundStyle(.white.opacity(0.85))
-
-                            Text("Scan Placeholder")
-                                .font(.headline)
-                                .foregroundStyle(.white)
-
-                            Text("Real camera and microscope capture will connect here later.")
-                                .font(.subheadline)
-                                .foregroundStyle(.white.opacity(0.72))
-                                .multilineTextAlignment(.center)
-                                .padding(.horizontal, 32)
-                        }
+                    if captureViewModel.phase != .reviewing {
+                        ScanFlowIndicator()
+                        scanSessionStatus
                     }
 
-                    HStack(spacing: 12) {
-                        CaptureControl(title: "Rock", systemImage: "mountain.2")
-                        CaptureControl(title: "Scope", systemImage: "scope")
-                        CaptureControl(title: "Macro", systemImage: "camera.macro")
+                    capturePreview
+
+                    if captureViewModel.phase != .reviewing {
+                        captureSettingsMenu
+                        CaptureQualityCue(captureMode: selectedCaptureMode)
                     }
 
-                    PrimaryButton(title: scanSessionStore.readySession == nil ? "Scan Frame" : "Rescan Frame", systemImage: "camera.viewfinder") {
-                        Task {
-                            await scanSessionStore.startMockScan()
-                            showCaptured = true
-                        }
-                    }
+                    captureActions
 
-                    Button {
-                        scanSessionStore.setMockError()
-                    } label: {
-                        Label("Mark frame unreadable", systemImage: "exclamationmark.triangle")
-                            .font(.subheadline.weight(.semibold))
-                            .frame(maxWidth: .infinity)
+                    if captureViewModel.fieldObservation != nil {
+                        observationEditor
                     }
-                    .buttonStyle(.bordered)
-                    .tint(.orange)
-
-                    NavigationLink {
-                        AIResultView(sample: sample)
-                    } label: {
-                        FlowActionRow(
-                            title: "Analyze scan",
-                            subtitle: scanSessionStore.readySession == nil ? "Scan a frame first" : "Open AI initial read",
-                            systemImage: "sparkles"
-                        )
-                    }
-                    .buttonStyle(.plain)
-                    .disabled(scanSessionStore.readySession == nil)
-
-                    NavigationLink {
-                        NewSampleView()
-                    } label: {
-                        FlowActionRow(
-                            title: "Save as sample",
-                            subtitle: "Create sample after deciding it matters",
-                            systemImage: "tray.and.arrow.down"
-                        )
-                    }
-                    .buttonStyle(.plain)
-                    .disabled(scanSessionStore.readySession == nil)
 
                     if scanSessionStore.hasSession {
                         Button(role: .cancel) {
                             scanSessionStore.cancelSession()
                         } label: {
-                            Label("Cancel scan session", systemImage: "xmark.circle")
+                            Label("Start Over", systemImage: "xmark.circle")
                                 .font(.subheadline.weight(.semibold))
                                 .frame(maxWidth: .infinity)
                         }
@@ -111,11 +61,203 @@ struct CaptureView: View {
         }
         .background(Color(.systemGroupedBackground))
         .navigationBarTitleDisplayMode(.inline)
-        .alert("Frame scanned", isPresented: $showCaptured) {
-            Button("OK", role: .cancel) {}
-        } message: {
-            Text("This scaffold does not store camera images yet.")
+        .task {
+            captureViewModel.configureIfNeeded(
+                provider: environment.makeCaptureProvider(),
+                imageStorageService: environment.imageStorageService,
+                fieldObservationStore: environment.fieldObservationStore
+            )
+            await captureViewModel.startPreview()
         }
+        .onDisappear {
+            captureViewModel.stopPreview()
+        }
+        .onChange(of: selectedPhotoItem) { _, item in
+            guard let item else {
+                return
+            }
+
+            Task {
+                await importPhoto(item)
+                selectedPhotoItem = nil
+            }
+        }
+        .navigationDestination(isPresented: $navigateToAnalysis) {
+            AIResultView(sample: sample)
+        }
+    }
+
+    @ViewBuilder
+    private var capturePreview: some View {
+        ZStack {
+            Color.black
+
+            if let capturedImage = captureViewModel.capturedImage,
+               let image = UIImage(data: capturedImage.imageData) {
+                ZoomableImageView(image: image)
+            } else if let previewSession = captureViewModel.previewSession {
+                CameraPreviewView(session: previewSession)
+            } else {
+                CapturePlaceholder(
+                    phase: captureViewModel.phase,
+                    captureMode: environment.configuration.captureMode
+                )
+            }
+
+            VStack {
+                HStack(alignment: .top) {
+                    Label(selectedCaptureMode.badgeTitle, systemImage: selectedCaptureMode.systemImage)
+                        .font(.caption.weight(.semibold))
+                        .padding(.horizontal, 10)
+                        .padding(.vertical, 7)
+                        .background(.black.opacity(0.52), in: Capsule())
+                        .foregroundStyle(.white)
+
+                    Spacer()
+
+                    CapturePhaseBadge(phase: captureViewModel.phase)
+                }
+
+                Spacer()
+            }
+            .padding(12)
+        }
+        .aspectRatio(3 / 4, contentMode: .fit)
+        .clipShape(RoundedRectangle(cornerRadius: 12))
+        .overlay {
+            RoundedRectangle(cornerRadius: 12)
+                .stroke(.white.opacity(0.08), lineWidth: 1)
+        }
+    }
+
+    @ViewBuilder
+    private var captureSettingsMenu: some View {
+        Menu {
+            ForEach(CaptureMode.allCases) { option in
+                Button {
+                    selectedCaptureMode = option
+                } label: {
+                    Label(option.title, systemImage: option.systemImage)
+                }
+            }
+        } label: {
+            HStack(spacing: 8) {
+                Image(systemName: selectedCaptureMode.systemImage)
+                    .foregroundStyle(.teal)
+
+                Text("Capture mode: \(selectedCaptureMode.menuTitle)")
+                    .font(.subheadline.weight(.semibold))
+
+                Spacer()
+
+                Image(systemName: "chevron.up.chevron.down")
+                    .font(.caption.weight(.bold))
+                    .foregroundStyle(.secondary)
+            }
+            .padding(14)
+            .background(Color(.secondarySystemBackground), in: RoundedRectangle(cornerRadius: 12))
+        }
+        .buttonStyle(.plain)
+    }
+
+    @ViewBuilder
+    private var observationEditor: some View {
+        SectionBlock(title: "Field Observation", systemImage: "eye") {
+            TextEditor(text: Binding(
+                get: {
+                    captureViewModel.fieldObservation?.humanNotes ?? ""
+                },
+                set: { value in
+                    captureViewModel.updateHumanNotes(value)
+                }
+            ))
+            .frame(minHeight: 90)
+
+            Text("Human notes stay separate from AI decision support.")
+                .font(.caption)
+                .foregroundStyle(.secondary)
+        }
+    }
+
+    @ViewBuilder
+    private var captureActions: some View {
+        if let session = scanSessionStore.readySession,
+           captureViewModel.capturedImage == nil {
+            PrimaryButton(
+                title: session.aiAnalysisResult == nil ? "Analyze Current Photo" : "View Decision",
+                systemImage: "sparkles"
+            ) {
+                navigateToAnalysis = true
+            }
+        } else {
+            switch captureViewModel.phase {
+            case .starting, .capturing, .importing:
+                HStack(spacing: 10) {
+                    ProgressView()
+                    Text(busyMessage)
+                        .font(.subheadline)
+                        .foregroundStyle(.secondary)
+                    Spacer()
+                }
+                .padding(14)
+                .background(Color(.secondarySystemBackground), in: RoundedRectangle(cornerRadius: 12))
+            case .reviewing:
+                HStack(spacing: 12) {
+                    Button {
+                        Task {
+                            await captureViewModel.retake()
+                        }
+                    } label: {
+                        Label("Retake", systemImage: "arrow.counterclockwise")
+                            .font(.subheadline.weight(.semibold))
+                            .frame(maxWidth: .infinity)
+                    }
+                    .buttonStyle(.bordered)
+
+                    PrimaryButton(title: "Analyze Photo", systemImage: "sparkles") {
+                        analyzeCapturedPhoto()
+                    }
+                }
+            case .failed:
+                VStack(spacing: 10) {
+                    PrimaryButton(title: "Retry Camera", systemImage: "arrow.clockwise") {
+                        Task {
+                            await captureViewModel.startPreview()
+                        }
+                    }
+
+                    photoImportButton
+                }
+            case .idle, .previewing:
+                VStack(spacing: 10) {
+                    PrimaryButton(
+                        title: "Capture Photo",
+                        systemImage: "camera.viewfinder"
+                    ) {
+                        Task {
+                            await captureViewModel.capturePhoto(captureMode: selectedCaptureMode)
+                        }
+                    }
+                    .disabled(captureViewModel.phase.isBusy)
+
+                    photoImportButton
+                }
+            }
+        }
+    }
+
+    private var photoImportButton: some View {
+        PhotosPicker(
+            selection: $selectedPhotoItem,
+            matching: .images,
+            preferredItemEncoding: .compatible
+        ) {
+            Label("Import from Photos", systemImage: "photo.on.rectangle")
+                .font(.subheadline.weight(.semibold))
+                .frame(maxWidth: .infinity)
+        }
+        .buttonStyle(.bordered)
+        .disabled(captureViewModel.phase.isBusy)
     }
 
     @ViewBuilder
@@ -123,15 +265,15 @@ struct CaptureView: View {
         switch scanSessionStore.status {
         case .empty:
             ScanStatusPanel(
-                title: "No active scan",
-                message: "Scan a rock or microscope frame to create a temporary session.",
+                title: "Ready to capture",
+                message: "Capture one photo, then run a field decision check before saving.",
                 systemImage: "viewfinder",
                 tint: .secondary
             )
         case .loading:
             HStack(spacing: 10) {
                 ProgressView()
-                Text("Analyzing mock scan")
+                Text("Checking photo")
                     .font(.subheadline)
                     .foregroundStyle(.secondary)
                 Spacer()
@@ -141,8 +283,8 @@ struct CaptureView: View {
         case .ready:
             if let session = scanSessionStore.readySession {
                 ScanStatusPanel(
-                    title: "Scan ready",
-                    message: "\(session.scanType) • \(Int(session.confidence * 100))% confidence • \(session.recommendedNextStep)",
+                    title: session.aiAnalysisResult == nil ? "Photo ready" : "Decision ready",
+                    message: readySessionMessage(session),
                     systemImage: "checkmark.seal",
                     tint: .teal
                 )
@@ -150,19 +292,131 @@ struct CaptureView: View {
         case .error(let message):
             VStack(alignment: .leading, spacing: 10) {
                 ScanStatusPanel(
-                    title: "Scan error",
+                    title: "Photo needs attention",
                     message: message,
                     systemImage: "exclamationmark.triangle",
                     tint: .orange
                 )
 
-                PrimaryButton(title: "Retry scan", systemImage: "arrow.clockwise") {
+                PrimaryButton(title: "Retake", systemImage: "arrow.clockwise") {
                     Task {
                         await scanSessionStore.retryMockScan()
                     }
                 }
             }
         }
+    }
+
+    private func readySessionMessage(_ session: ScanSession) -> String {
+        if let analysis = session.aiAnalysisResult {
+            return analysis.shouldSave ? "AI recommends saving this as a local draft." : "AI recommends retaking instead of saving."
+        }
+
+        if session.storedImage != nil {
+            return "Captured locally. Next step: Analyze Photo."
+        }
+
+        return "\(session.scanType) • \(Int(session.confidence * 100))% confidence • \(session.recommendedNextStep)"
+    }
+
+    private var busyMessage: String {
+        switch captureViewModel.phase {
+        case .capturing:
+            return "Capturing photo"
+        case .importing:
+            return "Importing photo"
+        case .starting:
+            return "Starting camera"
+        case .idle, .previewing, .reviewing, .failed:
+            return "Working"
+        }
+    }
+
+    private func importPhoto(_ item: PhotosPickerItem) async {
+        do {
+            guard let data = try await item.loadTransferable(type: Data.self) else {
+                captureViewModel.markImportFailed("The selected photo could not be loaded.")
+                return
+            }
+
+            await captureViewModel.importPhoto(
+                imageData: data,
+                captureMode: selectedCaptureMode
+            )
+        } catch {
+            captureViewModel.markImportFailed(error.localizedDescription)
+        }
+    }
+
+    private func analyzeCapturedPhoto() {
+        guard let storedImage = captureViewModel.storedImage,
+              let fieldObservation = captureViewModel.fieldObservation else {
+            return
+        }
+
+        scanSessionStore.startCapturedScan(
+            image: storedImage,
+            fieldObservation: fieldObservation,
+            sample: sample
+        )
+        navigateToAnalysis = true
+    }
+}
+
+private extension CaptureMode {
+    var badgeTitle: String {
+        switch self {
+        case .microscope:
+            return "Microscope 200x"
+        case .rock, .macro:
+            return title
+        }
+    }
+
+    var menuTitle: String {
+        switch self {
+        case .microscope:
+            return "Microscope • 200x"
+        case .rock, .macro:
+            return title
+        }
+    }
+
+    var systemImage: String {
+        switch self {
+        case .rock:
+            return "mountain.2"
+        case .microscope:
+            return "scope"
+        case .macro:
+            return "camera.macro"
+        }
+    }
+}
+
+private struct CaptureQualityCue: View {
+    let captureMode: CaptureMode
+
+    var body: some View {
+        HStack(spacing: 8) {
+            ForEach(cueItems, id: \.title) { item in
+                Label(item.title, systemImage: item.systemImage)
+                    .font(.caption.weight(.semibold))
+                    .lineLimit(1)
+                    .foregroundStyle(.secondary)
+                    .frame(maxWidth: .infinity)
+                    .padding(.vertical, 8)
+                    .background(Color(.secondarySystemBackground), in: RoundedRectangle(cornerRadius: 8))
+            }
+        }
+    }
+
+    private var cueItems: [(title: String, systemImage: String)] {
+        [
+            ("Focus", "scope"),
+            ("Even light", "sun.max"),
+            (captureMode == .microscope ? "200x scale" : "Scale", "ruler")
+        ]
     }
 }
 
@@ -197,10 +451,10 @@ private struct ScanStatusPanel: View {
 
 private struct ScanFlowIndicator: View {
     private let steps = [
-        ("Scan", "viewfinder"),
+        ("Capture", "camera.viewfinder"),
         ("Analyze", "sparkles"),
-        ("Save", "tray.and.arrow.down"),
-        ("Report", "doc.richtext")
+        ("Decide", "checkmark.seal"),
+        ("Save", "tray.and.arrow.down")
     ]
 
     var body: some View {
@@ -227,13 +481,151 @@ private struct ScanFlowIndicator: View {
 private struct CaptureControl: View {
     let title: String
     let systemImage: String
+    let isSelected: Bool
+    let action: () -> Void
+
+    var body: some View {
+        Button(action: action) {
+            Label(title, systemImage: systemImage)
+                .font(.caption.weight(.semibold))
+                .lineLimit(1)
+                .frame(maxWidth: .infinity)
+                .padding(.vertical, 10)
+                .foregroundStyle(isSelected ? .teal : .primary)
+                .background(isSelected ? Color.teal.opacity(0.14) : Color(.secondarySystemBackground), in: Capsule())
+                .overlay {
+                    Capsule()
+                        .stroke(isSelected ? Color.teal.opacity(0.6) : Color.clear, lineWidth: 1)
+                }
+        }
+        .buttonStyle(.plain)
+    }
+}
+
+private struct CapturePlaceholder: View {
+    let phase: CaptureFlowPhase
+    let captureMode: AppCaptureMode
+
+    var body: some View {
+        VStack(spacing: 14) {
+            if phase.isBusy {
+                ProgressView()
+                    .tint(.white)
+                    .scaleEffect(1.2)
+            } else {
+                Image(systemName: iconName)
+                    .font(.system(size: 54, weight: .light))
+                    .foregroundStyle(.white.opacity(0.85))
+            }
+
+            Text(title)
+                .font(.headline)
+                .foregroundStyle(.white)
+
+            Text(message)
+                .font(.subheadline)
+                .foregroundStyle(.white.opacity(0.72))
+                .multilineTextAlignment(.center)
+                .padding(.horizontal, 32)
+        }
+    }
+
+    private var iconName: String {
+        switch phase {
+        case .failed:
+            return "exclamationmark.triangle"
+        case .reviewing:
+            return "photo"
+        case .idle, .starting, .previewing, .capturing, .importing:
+            return "viewfinder"
+        }
+    }
+
+    private var title: String {
+        switch phase {
+        case .failed:
+            return "Camera unavailable"
+        case .starting:
+            return "Starting camera"
+        case .previewing where captureMode == .mock:
+            return "Capture ready"
+        case .capturing:
+            return "Capturing photo"
+        case .importing:
+            return "Importing photo"
+        case .reviewing:
+            return "Review photo"
+        case .idle, .previewing:
+            return "Camera preview"
+        }
+    }
+
+    private var message: String {
+        switch phase {
+        case .failed(let message):
+            return message
+        case .previewing where captureMode == .mock:
+            return "Tap Capture Photo to create a review frame."
+        case .starting:
+            return "Preparing the camera session."
+        case .capturing:
+            return "Hold steady while the frame is captured."
+        case .importing:
+            return "Preparing the selected library photo for review."
+        case .reviewing:
+            return "Retake or use this photo for the current scan session."
+        case .idle, .previewing:
+            return "Frame the rock or microscope image, then capture a photo."
+        }
+    }
+}
+
+private struct CapturePhaseBadge: View {
+    let phase: CaptureFlowPhase
 
     var body: some View {
         Label(title, systemImage: systemImage)
             .font(.caption.weight(.semibold))
-            .frame(maxWidth: .infinity)
-            .padding(.vertical, 10)
-            .background(Color(.secondarySystemBackground), in: Capsule())
+            .padding(.horizontal, 10)
+            .padding(.vertical, 7)
+            .background(.black.opacity(0.52), in: Capsule())
+            .foregroundStyle(.white)
+    }
+
+    private var title: String {
+        switch phase {
+        case .idle:
+            return "Idle"
+        case .starting:
+            return "Starting"
+        case .previewing:
+            return "Live"
+        case .capturing:
+            return "Capture"
+        case .importing:
+            return "Import"
+        case .reviewing:
+            return "Review"
+        case .failed:
+            return "Issue"
+        }
+    }
+
+    private var systemImage: String {
+        switch phase {
+        case .idle, .starting:
+            return "viewfinder"
+        case .previewing:
+            return "dot.radiowaves.left.and.right"
+        case .capturing:
+            return "camera"
+        case .importing:
+            return "photo.on.rectangle"
+        case .reviewing:
+            return "photo"
+        case .failed:
+            return "exclamationmark.triangle"
+        }
     }
 }
 

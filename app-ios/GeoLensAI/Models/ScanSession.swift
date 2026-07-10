@@ -26,6 +26,9 @@ struct ScanSessionDraft: Equatable {
 struct ScanSession: Identifiable, Equatable {
     let scanID: UUID
     let capturedAt: Date
+    let storedImage: StoredCapturedImage?
+    let fieldObservation: FieldObservation?
+    let captureMetadata: CaptureMetadata
     let scanType: String
     let photoType: String
     let source: String
@@ -34,15 +37,28 @@ struct ScanSession: Identifiable, Equatable {
     let suggestedMinerals: [MineralPrediction]
     let confidence: Double
     let recommendedNextStep: String
+    let aiAnalysisResult: AIAnalysisResult?
     var linkedSampleDraft: ScanSessionDraft
 
     var id: UUID { scanID }
 
     static func mock() -> ScanSession {
         let sample = MockData.samples[0]
+        let capturedAt = Date(timeIntervalSince1970: 1_783_000_000)
+        let metadata = CaptureMetadata(
+            captureMode: .microscope,
+            timestamp: capturedAt,
+            deviceModel: "Simulator iPhone microscope rig",
+            magnification: "200x",
+            orientation: "portrait"
+        )
+
         return ScanSession(
             scanID: UUID(uuidString: "77777777-7777-7777-7777-777777777701")!,
-            capturedAt: Date(timeIntervalSince1970: 1_783_000_000),
+            capturedAt: capturedAt,
+            storedImage: nil,
+            fieldObservation: nil,
+            captureMetadata: metadata,
             scanType: "Microscope scan",
             photoType: "microscope",
             source: "iPhone microscope rig",
@@ -51,6 +67,13 @@ struct ScanSession: Identifiable, Equatable {
             suggestedMinerals: sample.minerals,
             confidence: sample.confidence,
             recommendedNextStep: "Save as sample and generate a field summary.",
+            aiAnalysisResult: AIAnalysisResult(
+                summary: "This microscope frame is worth saving for follow-up verification.",
+                confidence: sample.confidence,
+                recommendation: "Save as a local sample draft for later verification.",
+                shouldSave: true,
+                reason: "The frame includes visible texture and metallic grains."
+            ),
             linkedSampleDraft: ScanSessionDraft(
                 sampleNumber: "SCAN-00124",
                 project: sample.project,
@@ -62,11 +85,72 @@ struct ScanSession: Identifiable, Equatable {
             )
         )
     }
+
+    static func captured(
+        image: StoredCapturedImage,
+        fieldObservation: FieldObservation,
+        sample: SamplePreview
+    ) -> ScanSession {
+        let metadata = image.captureMetadata
+        let displayPhotoType = metadata.captureMode.title
+        let sampleNumber = "CAP-\(String(image.id.uuidString.prefix(8)))"
+
+        return ScanSession(
+            scanID: image.id,
+            capturedAt: metadata.timestamp,
+            storedImage: image,
+            fieldObservation: fieldObservation,
+            captureMetadata: metadata,
+            scanType: "\(displayPhotoType) camera capture",
+            photoType: metadata.captureMode.samplePhotoType,
+            source: image.source,
+            temporaryNotes: "Field photo captured locally on this device.",
+            aiFieldReadSummary: "Field photo captured. Run decision support before saving.",
+            suggestedMinerals: [],
+            confidence: 0,
+            recommendedNextStep: "Analyze this photo before deciding whether to save it.",
+            aiAnalysisResult: nil,
+            linkedSampleDraft: ScanSessionDraft(
+                sampleNumber: sampleNumber,
+                project: sample.project,
+                mineName: sample.mineName,
+                collector: sample.collector,
+                sampleType: sample.sampleType,
+                notes: "\(sample.notes)\n\nCapture note: \(metadata.captureMode.title) photo captured at \(metadata.timestamp.formatted(date: .abbreviated, time: .shortened)).",
+                state: .notStarted
+            )
+        )
+    }
+
+    func applyingAIAnalysis(_ analysis: AIAnalysisResult) -> ScanSession {
+        var updatedDraft = linkedSampleDraft
+        updatedDraft.notes = "\(linkedSampleDraft.notes)\n\nAI decision support: \(analysis.summary)\nRecommendation: \(analysis.recommendation)"
+        let updatedObservation = analysis.fieldObservation ?? fieldObservation?.applyingAIAnalysis(analysis)
+
+        return ScanSession(
+            scanID: scanID,
+            capturedAt: capturedAt,
+            storedImage: storedImage,
+            fieldObservation: updatedObservation,
+            captureMetadata: captureMetadata,
+            scanType: scanType,
+            photoType: photoType,
+            source: source,
+            temporaryNotes: analysis.reason,
+            aiFieldReadSummary: analysis.summary,
+            suggestedMinerals: suggestedMinerals,
+            confidence: analysis.confidence,
+            recommendedNextStep: analysis.recommendation,
+            aiAnalysisResult: analysis,
+            linkedSampleDraft: updatedDraft
+        )
+    }
 }
 
 @MainActor
 final class ScanSessionStore: ObservableObject {
     @Published private(set) var status: ScanSessionStatus = .empty
+    @Published private(set) var analysisStatus: AIAnalysisStatus = .idle
     @Published private(set) var currentSession: ScanSession?
 
     var readySession: ScanSession? {
@@ -88,15 +172,85 @@ final class ScanSessionStore: ObservableObject {
 
         currentSession = .mock()
         status = .ready
+        if let result = currentSession?.aiAnalysisResult {
+            analysisStatus = .ready(result)
+        }
     }
 
     func retryMockScan() async {
         await startMockScan()
     }
 
+    func startCapturedScan(
+        image: StoredCapturedImage,
+        fieldObservation: FieldObservation,
+        sample: SamplePreview
+    ) {
+        currentSession = .captured(
+            image: image,
+            fieldObservation: fieldObservation,
+            sample: sample
+        )
+        analysisStatus = .idle
+        status = .ready
+    }
+
+    func analyzeCurrentSession(
+        using analyzer: any AIAnalyzer,
+        fieldObservationStore: FieldObservationStore
+    ) async {
+        guard let session = currentSession else {
+            analysisStatus = .failed("Capture a photo before running AI analysis.")
+            return
+        }
+
+        if let result = session.aiAnalysisResult {
+            analysisStatus = .ready(result)
+            return
+        }
+
+        guard let image = session.storedImage else {
+            analysisStatus = .failed("This scan does not have a captured photo to analyze.")
+            return
+        }
+
+        analysisStatus = .analyzing
+
+        let context = AIAnalysisContext(
+            scanID: session.scanID,
+            capturedAt: session.capturedAt,
+            source: session.source
+        )
+
+        do {
+            let result = try await analyzer.analyze(
+                image: image,
+                metadata: session.captureMetadata,
+                session: session,
+                context: context
+            )
+            let updatedSession = session.applyingAIAnalysis(result)
+            currentSession = updatedSession
+            if let observation = updatedSession.fieldObservation {
+                try? fieldObservationStore.update(observation)
+            }
+            analysisStatus = .ready(result)
+            status = .ready
+        } catch {
+            analysisStatus = .failed(error.localizedDescription)
+        }
+    }
+
+    func syncAnalysisStatusFromCurrentSession() {
+        if let result = currentSession?.aiAnalysisResult {
+            analysisStatus = .ready(result)
+        }
+    }
+
     func cancelSession() {
         currentSession = nil
         status = .empty
+        analysisStatus = .idle
     }
 
     func markSampleDraftLinked() {
@@ -111,6 +265,7 @@ final class ScanSessionStore: ObservableObject {
 
     func setMockError() {
         currentSession = nil
-        status = .error("Mock scan could not be analyzed. Retake the frame and retry.")
+        status = .error("This photo could not be checked. Retake the frame and try again.")
+        analysisStatus = .idle
     }
 }
