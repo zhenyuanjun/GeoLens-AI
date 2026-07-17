@@ -18,6 +18,7 @@ from app.db.session import get_db
 from app.models.project import Project
 from app.models.sample import Sample
 from app.schemas.sample import SampleCreate, SampleRead, SampleUpdate
+from app.services.sample_image_storage import SampleImageStorage, get_sample_image_storage
 
 router = APIRouter(prefix="/samples", tags=["samples"])
 
@@ -85,11 +86,16 @@ def update_sample(sample_id: UUID, payload: SampleUpdate, db: Session = Depends(
     status_code=status.HTTP_204_NO_CONTENT,
     responses={**NO_CONTENT_RESPONSE, **not_found_response("Sample not found"), **VALIDATION_ERROR_RESPONSE},
 )
-def delete_sample(sample_id: UUID, db: Session = Depends(get_db)) -> Response:
+def delete_sample(
+    sample_id: UUID,
+    db: Session = Depends(get_db),
+    storage: SampleImageStorage = Depends(get_sample_image_storage),
+) -> Response:
     sample = db.get(Sample, sample_id)
     if sample is None:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Sample not found")
 
     db.delete(sample)
     db.commit()
+    storage.delete_sample_images(sample_id)
     return Response(status_code=status.HTTP_204_NO_CONTENT)

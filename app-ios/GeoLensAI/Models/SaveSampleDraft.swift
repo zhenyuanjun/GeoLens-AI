@@ -24,6 +24,7 @@ struct LinkedScanSessionMetadata: Equatable {
     let aiFieldReadSummary: String
     let confidence: Double
     let recommendedNextStep: String
+    let aiAnalysisResult: AIAnalysisResult?
     let storedImage: StoredCapturedImage?
     let fieldObservation: FieldObservation?
 }
@@ -70,6 +71,7 @@ struct SaveSampleLocalDraft: Equatable {
             aiFieldReadSummary: session.aiFieldReadSummary,
             confidence: session.confidence,
             recommendedNextStep: session.recommendedNextStep,
+            aiAnalysisResult: session.aiAnalysisResult,
             storedImage: session.storedImage,
             fieldObservation: session.fieldObservation
         )
@@ -287,6 +289,10 @@ final class SaveSampleDraftStore: ObservableObject {
         }
 
         seed(from: scanSession, force: true)
+    }
+
+    func markSubmissionFailed(_ message: String) {
+        status = .error("Could not save sample: \(message)")
     }
 
     func clearDraft() {

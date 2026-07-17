@@ -10,6 +10,8 @@ final class MockRepository: GeoLensRepository {
     ]
     private let timestamp = Date(timeIntervalSince1970: 1_783_000_000)
     private var createdSamples: [SampleDTO] = []
+    private var createdPhotos: [UUID: [SamplePhotoDTO]] = [:]
+    private var createdAIResults: [UUID: [AIResultDTO]] = [:]
 
     func listProjects() async throws -> [ProjectDTO] {
         [
@@ -36,7 +38,7 @@ final class MockRepository: GeoLensRepository {
 
     func createSample(_ request: SampleCreateRequestDTO) async throws -> SampleDTO {
         let sample = SampleDTO(
-            id: UUID(uuidString: "cccccccc-cccc-cccc-cccc-cccccccccc99")!,
+            id: UUID(),
             projectID: request.projectID,
             sampleNumber: request.sampleNumber,
             sampleType: request.sampleType,
@@ -58,6 +60,44 @@ final class MockRepository: GeoLensRepository {
         return sample
     }
 
+    func saveSample(_ request: SamplePersistenceRequest) async throws -> SamplePersistenceResult {
+        if let image = request.storedImage,
+           !FileManager.default.fileExists(atPath: image.localURL.path) {
+            throw ImageStorageError.missingImageFile(image.localURL)
+        }
+
+        let sample = try await createSample(request.sample)
+        let photo = request.storedImage.map { image in
+            SamplePhotoDTO(
+                id: UUID(),
+                sampleID: sample.id,
+                imageURL: image.localURL.absoluteString,
+                thumbnailURL: nil,
+                photoType: image.captureMetadata.captureMode.samplePhotoType,
+                magnification: image.captureMetadata.magnification,
+                lightingType: nil,
+                captureDevice: image.captureMetadata.deviceModel,
+                notes: request.fieldObservation?.humanNotes,
+                capturedAt: image.captureMetadata.timestamp,
+                createdAt: Date()
+            )
+        }
+
+        let aiResult = request.analysis.map { analysis in
+            var observation = analysis.fieldObservation ?? request.fieldObservation
+            observation?.sampleID = sample.id
+            return persistedAIResult(
+                analysis: analysis,
+                observation: observation,
+                sampleID: sample.id
+            )
+        }
+
+        createdPhotos[sample.id] = photo.map { [$0] } ?? []
+        createdAIResults[sample.id] = aiResult.map { [$0] } ?? []
+        return SamplePersistenceResult(sample: sample, photo: photo, aiResult: aiResult)
+    }
+
     func getSample(sampleID: UUID) async throws -> SampleDTO {
         if let sample = createdSamples.first(where: { $0.id == sampleID }) {
             return sample
@@ -71,7 +111,11 @@ final class MockRepository: GeoLensRepository {
     }
 
     func samplePhotos(sampleID: UUID) async throws -> [SamplePhotoDTO] {
-        [
+        if let photos = createdPhotos[sampleID] {
+            return photos
+        }
+
+        return [
             SamplePhotoDTO(
                 id: UUID(uuidString: "dddddddd-dddd-dddd-dddd-dddddddddd01")!,
                 sampleID: sampleID,
@@ -89,7 +133,11 @@ final class MockRepository: GeoLensRepository {
     }
 
     func listAIResults(sampleID: UUID) async throws -> [AIResultDTO] {
-        [try await analyzeSample(sampleID: sampleID)]
+        if let results = createdAIResults[sampleID] {
+            return results
+        }
+
+        return [try await analyzeSample(sampleID: sampleID)]
     }
 
     func listReports(sampleID: UUID) async throws -> [ReportDTO] {
@@ -163,7 +211,38 @@ final class MockRepository: GeoLensRepository {
             recommendation: sample.recommendation,
             economicPotential: sample.economicPotential.lowercased(),
             confidenceScore: Decimal(sample.confidence),
+            summary: sample.texture,
+            shouldSave: true,
+            reason: "Mock visible-feature notes for scaffold mode.",
+            analyzedAt: timestamp,
+            fieldObservation: nil,
             createdAt: timestamp
+        )
+    }
+
+    private func persistedAIResult(
+        analysis: AIAnalysisResult,
+        observation: FieldObservation?,
+        sampleID: UUID
+    ) -> AIResultDTO {
+        AIResultDTO(
+            id: UUID(),
+            sampleID: sampleID,
+            modelName: "geolens-mock-vision",
+            modelVersion: "mock-v0.1",
+            mineralsJSON: ["predictions": .array([])],
+            textureDescription: observation?.texture,
+            grainSizeBand: observation?.grainSize,
+            evidenceNotes: analysis.reason,
+            recommendation: analysis.recommendation,
+            economicPotential: nil,
+            confidenceScore: Decimal(string: String(analysis.confidence)),
+            summary: analysis.summary,
+            shouldSave: analysis.shouldSave,
+            reason: analysis.reason,
+            analyzedAt: analysis.analyzedAt,
+            fieldObservation: observation,
+            createdAt: Date()
         )
     }
 

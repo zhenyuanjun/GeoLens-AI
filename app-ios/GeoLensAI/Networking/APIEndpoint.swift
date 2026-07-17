@@ -20,11 +20,13 @@ enum APIEndpoint {
     case updateSample(UUID)
     case deleteSample(UUID)
     case createSamplePhoto(sampleID: UUID)
+    case uploadSamplePhoto(sampleID: UUID)
     case listSamplePhotos(sampleID: UUID)
     case deletePhoto(UUID)
     case analyzeSample(sampleID: UUID)
     case analyzeFieldObservation
     case listAIResults(sampleID: UUID)
+    case createAIResult(sampleID: UUID)
     case createReport(sampleID: UUID)
     case listReports(sampleID: UUID)
     case createLabResult(sampleID: UUID)
@@ -38,9 +40,9 @@ enum APIEndpoint {
              .listSamplePhotos, .listAIResults, .listReports, .listLabResults,
              .listFeedback:
             return .get
-        case .createProject, .createSample, .createSamplePhoto, .analyzeSample,
+        case .createProject, .createSample, .createSamplePhoto, .uploadSamplePhoto, .analyzeSample,
              .analyzeFieldObservation,
-             .createReport, .createLabResult, .createFeedback:
+             .createAIResult, .createReport, .createLabResult, .createFeedback:
             return .post
         case .updateProject, .updateSample:
             return .patch
@@ -63,6 +65,8 @@ enum APIEndpoint {
             return "/samples/\(id.uuidString)"
         case .createSamplePhoto(let sampleID), .listSamplePhotos(let sampleID):
             return "/samples/\(sampleID.uuidString)/photos"
+        case .uploadSamplePhoto(let sampleID):
+            return "/samples/\(sampleID.uuidString)/photos/upload"
         case .deletePhoto(let id):
             return "/photos/\(id.uuidString)"
         case .analyzeSample(let sampleID):
@@ -70,6 +74,8 @@ enum APIEndpoint {
         case .analyzeFieldObservation:
             return "/analysis/field-observation"
         case .listAIResults(let sampleID):
+            return "/samples/\(sampleID.uuidString)/ai-results"
+        case .createAIResult(let sampleID):
             return "/samples/\(sampleID.uuidString)/ai-results"
         case .createReport(let sampleID), .listReports(let sampleID):
             return "/samples/\(sampleID.uuidString)/reports"

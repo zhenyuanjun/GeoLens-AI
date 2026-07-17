@@ -55,22 +55,33 @@ with `{"detail": "User not found"}`.
 | Method | Path | Request | Response | Status |
 | --- | --- | --- | --- | --- |
 | POST | `/samples/{id}/photos` | `SamplePhotoCreate` | `SamplePhotoRead` | 201 |
+| POST | `/samples/{id}/photos/upload` | multipart image and photo metadata | `SamplePhotoRead` | 201 |
+| GET | `/media/samples/{sample_id}/{filename}` | none | image file | 200 |
 | GET | `/samples/{id}/photos` | none | `list[SamplePhotoRead]` | 200 |
 | DELETE | `/photos/{photo_id}` | none | none | 204 |
 
 Sample photo create and list routes check that the parent sample exists.
 Missing samples return `404` with `{"detail": "Sample not found"}`.
+The upload route stores the received image under `SAMPLE_IMAGE_ROOT` (default
+`data/sample-images`) and writes its backend media path to the sample photo.
 
 ## AI Results
 
 | Method | Path | Request | Response | Status |
 | --- | --- | --- | --- | --- |
 | POST | `/samples/{id}/analyze` | none | `AIResultRead` | 201 |
+| POST | `/samples/{id}/ai-results` | `AIResultCreate` | `AIResultRead` | 201 |
 | GET | `/samples/{id}/ai-results` | none | `list[AIResultRead]` | 200 |
 
 Analyze checks that the sample exists before creating an AI result. Current
 analysis is deterministic mock output and decision support only. It is not a
 final assay or lab result.
+
+`POST /samples/{id}/ai-results` stores a result that was already produced by
+field-observation analysis. It does not invoke the model. In addition to the
+existing AI result fields, it preserves `summary`, `confidence_score`,
+`recommendation`, `should_save`, `reason`, `analyzed_at`, and the complete
+`field_observation` JSON linked to the new sample.
 
 `minerals_json` follows the schema document style:
 

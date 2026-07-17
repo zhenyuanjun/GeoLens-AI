@@ -3,10 +3,9 @@ import UIKit
 
 struct AIResultView: View {
     @EnvironmentObject private var environment: AppEnvironment
+    @EnvironmentObject private var navigation: AppNavigation
     @EnvironmentObject private var scanSessionStore: ScanSessionStore
 
-    let sample: SamplePreview
-    @State private var navigateToCapture = false
     @State private var didDiscardPhoto = false
 
     var body: some View {
@@ -29,9 +28,6 @@ struct AIResultView: View {
         .navigationBarTitleDisplayMode(.inline)
         .task {
             await analyzeIfNeeded()
-        }
-        .navigationDestination(isPresented: $navigateToCapture) {
-            CaptureView(sample: sample)
         }
     }
 
@@ -88,12 +84,9 @@ struct AIResultView: View {
                     tint: .secondary
                 )
 
-                NavigationLink {
-                    CaptureView(sample: sample)
-                } label: {
-                    PrimaryActionLabel(title: "Capture Photo", systemImage: "camera.viewfinder")
-                }
-                .buttonStyle(.plain)
+                Text("Create or import the next field photo from the Scan tab.")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
             }
         }
     }
@@ -189,22 +182,15 @@ struct AIResultView: View {
         SectionBlock(title: "Photo Discarded", systemImage: "checkmark.circle") {
             DecisionBadge(
                 title: "Photo discarded",
-                message: "The active scan was cleared. Capture a new photo or return to saved samples.",
+                message: "The active scan was cleared. Return to Scan when you are ready to capture another field photo.",
                 systemImage: "trash",
                 tint: .secondary
             )
 
             Button {
-                retakePhoto()
+                returnToScan()
             } label: {
-                PrimaryActionLabel(title: "Capture New Photo", systemImage: "camera.viewfinder")
-            }
-            .buttonStyle(.plain)
-
-            NavigationLink {
-                SamplesListView()
-            } label: {
-                SecondaryActionLabel(title: "Back to Samples", systemImage: "list.bullet")
+                SecondaryActionLabel(title: "Return to Scan", systemImage: "viewfinder")
             }
             .buttonStyle(.plain)
         }
@@ -231,12 +217,16 @@ struct AIResultView: View {
     private func retakePhoto() {
         didDiscardPhoto = false
         scanSessionStore.cancelSession()
-        navigateToCapture = true
+        returnToScan()
     }
 
     private func discardPhoto() {
         scanSessionStore.cancelSession()
         didDiscardPhoto = true
+    }
+
+    private func returnToScan() {
+        navigation.selectedTab = .scan
     }
 }
 

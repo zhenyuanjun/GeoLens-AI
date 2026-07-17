@@ -1,12 +1,42 @@
+from __future__ import annotations
+
+from collections.abc import AsyncIterator
+from contextlib import asynccontextmanager
+import logging
+
 from fastapi import FastAPI
 
 from app.api import ai_results, analysis, feedback, health, lab_results, projects, reports, sample_photos, samples
 from app.core.config import get_settings
+from app.db.session import get_db
+from app.services.demo_bootstrap import bootstrap_demo_data
 
 
-def create_app() -> FastAPI:
+logger = logging.getLogger("uvicorn.error.bootstrap")
+
+
+def create_app(*, enable_demo_bootstrap: bool | None = None) -> FastAPI:
     settings = get_settings()
-    app = FastAPI(title=settings.app_name)
+    bootstrap_enabled = settings.demo_bootstrap_enabled if enable_demo_bootstrap is None else enable_demo_bootstrap
+
+    @asynccontextmanager
+    async def lifespan(app: FastAPI) -> AsyncIterator[None]:
+        if bootstrap_enabled:
+            database_provider = app.dependency_overrides.get(get_db, get_db)
+            database_iterator = database_provider()
+            db = next(database_iterator)
+            try:
+                bootstrap_demo_data(db)
+            finally:
+                close = getattr(database_iterator, "close", None)
+                if close is not None:
+                    close()
+        else:
+            logger.info("Demo bootstrap disabled for environment '%s'", settings.app_env)
+
+        yield
+
+    app = FastAPI(title=settings.app_name, lifespan=lifespan)
     app.include_router(health.router)
     app.include_router(projects.router)
     app.include_router(samples.router)

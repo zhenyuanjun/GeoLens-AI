@@ -2,10 +2,11 @@
 
 SwiftUI scaffold for the GeoLens AI v2 scan-first product direction.
 
-The app is now organized around the field workflow:
+The app is organized around a dashboard plus one scan-first workflow:
 
 ```text
-Home -> Capture -> Analyze -> Decide -> Save
+Home (mission control)
+Scan (capture) -> Analysis -> Decide -> Save -> Samples
 ```
 
 ## Run In Simulator
@@ -17,11 +18,11 @@ Home -> Capture -> Analyze -> Decide -> Save
 
 ## Main Navigation
 
-- Home: mission control and today's field mission.
-- Scan: primary capture workflow with camera preview and local photo review.
-- AI: local decision-support screen for whether the current photo is worth saving.
-- Samples: saved sample archive.
-- Reports: field summaries and export previews.
+- Home: mission control, status, recent activity, and the next recommended action.
+- Scan: the only camera, microscope/macro capture, Photos import, and photo-review workspace.
+- Analysis: the active scan session, pending analysis, analysis status, and decisions waiting for review.
+- Samples: repository-backed saved-sample search, filtering, and detail only.
+- Reports: aggregate trends, project summaries, and report/export previews.
 
 Settings is a secondary utility screen reachable from Mission Control.
 
@@ -29,9 +30,9 @@ Settings is a secondary utility screen reachable from Mission Control.
 
 - Home / Mission Control
 - Scan workspace
-- AI Workbench
+- Analysis Workbench
 - AI Result detail
-- Save Sample form scaffold
+- Save Sample form with repository-backed persistence
 - Samples list
 - Sample Detail
 - Report dashboard
@@ -47,7 +48,7 @@ Settings is a secondary utility screen reachable from Mission Control.
 - `Models/CapturedImage.swift` distinguishes camera captures from `photoLibrary` imports before storage.
 - `Models/FieldObservation.swift` stores human and AI observable field features without rock or mineral classification.
 - `Models/AIAnalysis.swift` defines the local AI decision result shape.
-- `Models/SaveSampleDraft.swift` owns local Save Sample form state before backend create exists.
+- `Models/SaveSampleDraft.swift` owns editable Save Sample form state and the linked persisted capture/analysis references.
 - `Services/ImageStorageService.swift` persists capture files under Application Support.
 - `Services/FieldObservationStore.swift` persists local observation JSON and supports export packages without embedding image bytes.
 - `Networking/APIClient.swift` owns JSON requests and decoding.
@@ -147,17 +148,18 @@ GeoLens backend; it never stores or sends an OpenAI API key.
 - Scan-first UI scaffold is in place.
 - Scan Session state links Capture -> Analyze -> Decide -> Save Sample.
 - `AIAnalyzer` is the analysis abstraction; `MockAIAnalyzer` returns deterministic decision support without uploading images, and `RemoteAIAnalyzer` calls the backend analysis endpoint.
-- Save Sample can edit, validate, and mark a local draft ready in app state.
-- Save Sample shows a local preview only; it does not create a backend sample record from this screen.
-- Save Sample project selection loads through `GeoLensRepository.listProjects()` and writes a real `project_id` into the preview.
+- Save Sample edits and validates a draft, then persists it through `GeoLensRepository.saveSample(_:)`.
+- Remote save creates the sample with `POST /samples`, uploads only its linked `StoredCapturedImage` file, and persists the existing AI decision and full field observation without rerunning analysis.
+- Mock save keeps the same repository contract for offline mode, and successful saves automatically open the newly created Sample Detail in the Samples tab.
+- Save Sample project selection loads through `GeoLensRepository.listProjects()` and writes a real `project_id` into the create request.
 - Samples list and Sample Detail load through the repository.
-- AI Decision uses the configured analyzer for active captured photos; Report Preview reads through the repository.
+- Analysis uses the configured analyzer for active captured photos; Report Preview reads through the repository.
 - Camera capture MVP uses `CaptureProvider` with AVFoundation on device and mock capture in Simulator.
 - Scan can import one image from Photos as a secondary path; imported photos are persisted through `ImageStorageService` and enter the same review, observation, analysis, and Save Sample flow.
 - Capture mode supports Rock, Microscope, and Macro; Microscope stores a default `200x` magnification in `CaptureMetadata`.
 - Photo Review supports pinch zoom, double-tap zoom, and pan before analysis.
 - Captured photos create a local `CapturedImage`, persist as `StoredCapturedImage`, and are referenced by `ScanSession`; remote analyzer mode uploads the stored image file to the backend only.
 - Every captured photo creates a local `FieldObservation` linked by image ID. Human notes are editable before analysis and are not overwritten by mock AI updates.
-- Sample Detail includes a lightweight local Observation section for surface, texture, reflective particles, AI summary, and recommended action.
+- Sample Detail shows the local observation when present and falls back to the backend-persisted observation for surface, texture, reflective particles, AI summary, and recommended action.
 - Observation export is local JSON containing `FieldObservation`, `CaptureMetadata`, and a `StoredCapturedImage` reference only.
 - No login, direct iOS API key, direct external AI API call, or model training is included. OpenAI credentials stay on the backend.

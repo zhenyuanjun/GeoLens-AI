@@ -59,6 +59,69 @@ def test_list_ai_results_for_sample(client: TestClient, project_id: str) -> None
     assert results[0]["sample_id"] == sample_id
 
 
+def test_persist_existing_field_analysis_without_rerunning_analysis(client: TestClient, project_id: str) -> None:
+    sample_id = _create_sample(client, project_id, sample_number="00132-PERSIST")
+    observation_id = "22222222-2222-2222-2222-222222222222"
+    image_id = "33333333-3333-3333-3333-333333333333"
+    payload = {
+        "model_name": "openai-responses",
+        "model_version": "geolens-observation-v2-2026-07-09",
+        "minerals_json": {"predictions": []},
+        "texture_description": "Coarse granular",
+        "grain_size_band": "Medium to coarse",
+        "evidence_notes": "Reflective particles and crystal boundaries are visible.",
+        "recommendation": "Save for XRF follow-up.",
+        "confidence_score": 0.83,
+        "summary": "Visible coarse grains support keeping this field record.",
+        "should_save": True,
+        "reason": "The image contains enough observable evidence.",
+        "analyzed_at": "2026-07-15T10:02:00Z",
+        "field_observation": {
+            "observationID": observation_id,
+            "sampleID": None,
+            "imageID": image_id,
+            "captureMode": "microscope",
+            "weatheringLevel": "low",
+            "moisture": "dry",
+            "surfaceCondition": "fresh",
+            "texture": "Coarse granular",
+            "grainVisibility": "clear",
+            "grainSize": "Medium to coarse",
+            "sorting": "poor",
+            "roundness": "angular",
+            "dominantColors": ["gray", "brassy"],
+            "reflectiveParticles": True,
+            "fracturesVisible": False,
+            "veinsVisible": True,
+            "crystalBoundariesVisible": True,
+            "humanNotes": "North face capture",
+            "aiSummary": "Visible coarse grains support keeping this field record.",
+            "confidence": 0.83,
+            "recommendedAction": "Save for XRF follow-up.",
+            "shouldKeepSample": True,
+            "observer": "Field user",
+            "createdAt": "2026-07-15T10:00:00Z",
+            "updatedAt": "2026-07-15T10:02:00Z",
+        },
+    }
+
+    response = client.post(f"/samples/{sample_id}/ai-results", json=payload)
+
+    assert response.status_code == 201
+    created = response.json()
+    assert created["sample_id"] == sample_id
+    assert created["summary"] == payload["summary"]
+    assert created["confidence_score"] == 0.83
+    assert created["recommendation"] == payload["recommendation"]
+    assert created["field_observation"]["sampleID"] == sample_id
+    assert created["field_observation"]["observationID"] == observation_id
+    assert created["field_observation"]["dominantColors"] == ["gray", "brassy"]
+
+    listed = client.get(f"/samples/{sample_id}/ai-results").json()
+    assert len(listed) == 1
+    assert listed[0] == created
+
+
 def test_analyze_sample_updates_sample_status(client: TestClient, project_id: str) -> None:
     sample_id = _create_sample(client, project_id, sample_number="00133")
 

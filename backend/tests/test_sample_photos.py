@@ -1,5 +1,7 @@
 from fastapi.testclient import TestClient
 
+from app.services.sample_image_storage import SampleImageStorage
+
 
 def _create_sample(client: TestClient, project_id: str, sample_number: str = "00129") -> str:
     response = client.post(
@@ -42,6 +44,57 @@ def test_create_and_list_sample_photo(client: TestClient, project_id: str) -> No
     photos = list_response.json()
     assert len(photos) == 1
     assert photos[0]["id"] == created["id"]
+
+
+def test_uploads_persisted_sample_photo_file(
+    client: TestClient,
+    project_id: str,
+    sample_image_storage: SampleImageStorage,
+) -> None:
+    sample_id = _create_sample(client, project_id, sample_number="00129-UPLOAD")
+    image_bytes = b"persisted-image-bytes"
+
+    response = client.post(
+        f"/samples/{sample_id}/photos/upload",
+        files={"image": ("capture.jpg", image_bytes, "image/jpeg")},
+        data={
+            "photo_type": "microscope",
+            "magnification": "200x",
+            "capture_device": "iPhone16,2",
+            "captured_at": "2026-07-15T10:00:00Z",
+        },
+    )
+
+    assert response.status_code == 201
+    created = response.json()
+    assert created["sample_id"] == sample_id
+    assert created["photo_type"] == "microscope"
+    assert created["magnification"] == "200x"
+    assert created["image_url"].startswith(f"/media/samples/{sample_id}/")
+
+    relative_path = created["image_url"].removeprefix("/media/")
+    stored_path = sample_image_storage.root_directory / relative_path
+    assert stored_path.read_bytes() == image_bytes
+
+    image_response = client.get(created["image_url"])
+    assert image_response.status_code == 200
+    assert image_response.content == image_bytes
+
+
+def test_upload_rejects_non_image_content(client: TestClient, project_id: str) -> None:
+    sample_id = _create_sample(client, project_id, sample_number="00129-NOT-IMAGE")
+
+    response = client.post(
+        f"/samples/{sample_id}/photos/upload",
+        files={"image": ("capture.txt", b"not-an-image", "text/plain")},
+        data={
+            "photo_type": "rock",
+            "captured_at": "2026-07-15T10:00:00Z",
+        },
+    )
+
+    assert response.status_code == 415
+    assert response.json()["detail"] == "Uploaded file must be an image"
 
 
 def test_create_sample_photo_requires_existing_sample(client: TestClient) -> None:

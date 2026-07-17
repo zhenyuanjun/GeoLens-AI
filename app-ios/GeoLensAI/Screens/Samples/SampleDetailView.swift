@@ -1,6 +1,8 @@
 import SwiftUI
+import UIKit
 
 struct SampleDetailView: View {
+    @Environment(\.dismiss) private var dismiss
     @EnvironmentObject private var environment: AppEnvironment
     @StateObject private var viewModel: SampleDetailViewModel
 
@@ -64,10 +66,6 @@ struct SampleDetailView: View {
                     SectionBlock(title: "Lab Result", systemImage: "testtube.2") {
                         labResultContent(detail.labResults)
                     }
-
-                    SectionBlock(title: "Field Summary", systemImage: "doc.richtext") {
-                        reportContent(detail)
-                    }
                 }
                 .padding(.horizontal)
             }
@@ -93,8 +91,8 @@ struct SampleDetailView: View {
                 .foregroundStyle(.secondary)
                 .fixedSize(horizontal: false, vertical: true)
 
-            NavigationLink {
-                SamplesListView()
+            Button {
+                dismiss()
             } label: {
                 Label("Back to Samples", systemImage: "list.bullet")
                     .font(.subheadline.weight(.semibold))
@@ -161,13 +159,31 @@ struct SampleDetailView: View {
         } else {
             HStack(spacing: 10) {
                 ForEach(Array(photos.prefix(3))) { photo in
-                    PhotoPlaceholder(
+                    SamplePhotoPreview(
+                        imageURL: resolvedImageURL(for: photo),
                         label: photo.photoType.capitalized,
                         detail: photo.magnification ?? photo.lightingType ?? photo.captureDevice
                     )
                 }
             }
         }
+    }
+
+    private func resolvedImageURL(for photo: SamplePhotoDTO) -> URL? {
+        let reference = [photo.thumbnailURL, photo.imageURL]
+            .compactMap { $0?.trimmingCharacters(in: .whitespacesAndNewlines) }
+            .first(where: { !$0.isEmpty })
+
+        guard let reference,
+              let url = URL(string: reference) else {
+            return nil
+        }
+
+        if url.scheme != nil {
+            return url
+        }
+
+        return URL(string: reference, relativeTo: environment.configuration.backendBaseURL)?.absoluteURL
     }
 
     @ViewBuilder
@@ -181,7 +197,7 @@ struct SampleDetailView: View {
         } else {
             InlineEmptyState(
                 title: "No observation",
-                message: "Field observations are stored locally after capture.",
+                message: "Field observations appear here after a captured analysis is saved.",
                 systemImage: "eye"
             )
         }
@@ -190,7 +206,7 @@ struct SampleDetailView: View {
     @ViewBuilder
     private func aiResultContent(_ detail: SampleDetailData) -> some View {
         if let aiResult = detail.aiResults.first {
-            Text(aiResult.textureDescription ?? detail.sample.texture)
+            Text(aiResult.summary ?? aiResult.textureDescription ?? detail.sample.texture)
                 .font(.subheadline)
                 .foregroundStyle(.secondary)
 
@@ -200,26 +216,12 @@ struct SampleDetailView: View {
             if let evidenceNotes = aiResult.evidenceNotes {
                 DetailRow(label: "Evidence", value: evidenceNotes)
             }
-
-            NavigationLink {
-                AIResultView(sample: detail.sample)
-            } label: {
-                Label("Open AI field read", systemImage: "chevron.right.circle")
-                    .font(.subheadline.weight(.semibold))
-            }
         } else {
             InlineEmptyState(
                 title: "No AI results",
-                message: "Run analysis later to add decision-support results.",
+                message: "No decision-support result was saved with this sample.",
                 systemImage: "sparkles"
             )
-
-            NavigationLink {
-                AIResultView(sample: detail.sample)
-            } label: {
-                Label("Open AI field read placeholder", systemImage: "chevron.right.circle")
-                    .font(.subheadline.weight(.semibold))
-            }
         }
     }
 
@@ -242,27 +244,6 @@ struct SampleDetailView: View {
                 message: "Assay or verification data will appear here when available.",
                 systemImage: "testtube.2"
             )
-        }
-    }
-
-    @ViewBuilder
-    private func reportContent(_ detail: SampleDetailData) -> some View {
-        if let report = detail.reports.first {
-            DetailRow(label: "Report type", value: report.reportType)
-            DetailRow(label: "URL", value: report.reportURL)
-        } else {
-            InlineEmptyState(
-                title: "No reports",
-                message: "Field summary metadata will appear here after a report is generated.",
-                systemImage: "doc.richtext"
-            )
-        }
-
-        NavigationLink {
-            ReportPreviewView(sample: detail.sample)
-        } label: {
-            Label("Open field summary", systemImage: "chevron.right.circle")
-                .font(.subheadline.weight(.semibold))
         }
     }
 
@@ -324,36 +305,97 @@ private struct DetailRow: View {
     }
 }
 
-private struct PhotoPlaceholder: View {
+private struct SamplePhotoPreview: View {
+    let imageURL: URL?
     let label: String
     let detail: String?
 
-    init(label: String, detail: String? = nil) {
+    init(imageURL: URL?, label: String, detail: String? = nil) {
+        self.imageURL = imageURL
         self.label = label
         self.detail = detail
     }
 
     var body: some View {
-        VStack(spacing: 8) {
-            Image(systemName: "photo")
-                .font(.title3)
-                .foregroundStyle(.secondary)
+        ZStack(alignment: .bottomLeading) {
+            imageContent
 
-            Text(label)
-                .font(.caption)
-                .foregroundStyle(.secondary)
-                .lineLimit(1)
+            LinearGradient(
+                colors: [.clear, .black.opacity(0.72)],
+                startPoint: .center,
+                endPoint: .bottom
+            )
 
-            if let detail {
-                Text(detail)
-                    .font(.caption2)
-                    .foregroundStyle(.tertiary)
+            VStack(alignment: .leading, spacing: 1) {
+                Text(label)
+                    .font(.caption.weight(.semibold))
                     .lineLimit(1)
+
+                if let detail {
+                    Text(detail)
+                        .font(.caption2)
+                        .lineLimit(1)
+                }
             }
+            .foregroundStyle(.white)
+            .padding(8)
         }
         .frame(maxWidth: .infinity)
         .frame(height: 88)
         .background(Color(.tertiarySystemBackground), in: RoundedRectangle(cornerRadius: 10))
+        .clipShape(RoundedRectangle(cornerRadius: 10))
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel("\(label) sample photo")
+        .accessibilityValue(detail ?? "")
+    }
+
+    @ViewBuilder
+    private var imageContent: some View {
+        if let imageURL, imageURL.isFileURL {
+            if let image = UIImage(contentsOfFile: imageURL.path) {
+                previewImage(Image(uiImage: image))
+            } else {
+                unavailableImage
+            }
+        } else if let imageURL,
+                  let scheme = imageURL.scheme?.lowercased(),
+                  scheme == "http" || scheme == "https" {
+            AsyncImage(url: imageURL) { phase in
+                switch phase {
+                case .empty:
+                    ProgressView()
+                        .frame(maxWidth: .infinity, maxHeight: .infinity)
+                case .success(let image):
+                    previewImage(image)
+                case .failure:
+                    unavailableImage
+                @unknown default:
+                    unavailableImage
+                }
+            }
+        } else {
+            unavailableImage
+        }
+    }
+
+    private func previewImage(_ image: Image) -> some View {
+        image
+            .resizable()
+            .scaledToFill()
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+            .clipped()
+    }
+
+    private var unavailableImage: some View {
+        VStack(spacing: 4) {
+            Image(systemName: "photo.badge.exclamationmark")
+                .font(.title3)
+
+            Text("Image unavailable")
+                .font(.caption2)
+        }
+        .foregroundStyle(.secondary)
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
     }
 }
 

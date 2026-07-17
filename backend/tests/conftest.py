@@ -1,4 +1,5 @@
 from collections.abc import Generator
+from pathlib import Path
 from uuid import UUID
 
 import pytest
@@ -12,6 +13,7 @@ from app.db.base import Base
 from app.db.session import get_db
 from app.main import create_app
 from app.models import User
+from app.services.sample_image_storage import SampleImageStorage, get_sample_image_storage
 import app.models  # noqa: F401
 
 
@@ -41,13 +43,19 @@ def db_session() -> Generator[Session, None, None]:
 
 
 @pytest.fixture()
-def client(db_session: Session) -> Generator[TestClient, None, None]:
-    app = create_app()
+def sample_image_storage(tmp_path: Path) -> SampleImageStorage:
+    return SampleImageStorage(tmp_path / "sample-images")
+
+
+@pytest.fixture()
+def client(db_session: Session, sample_image_storage: SampleImageStorage) -> Generator[TestClient, None, None]:
+    app = create_app(enable_demo_bootstrap=False)
 
     def override_get_db() -> Generator[Session, None, None]:
         yield db_session
 
     app.dependency_overrides[get_db] = override_get_db
+    app.dependency_overrides[get_sample_image_storage] = lambda: sample_image_storage
     with TestClient(app) as test_client:
         yield test_client
     app.dependency_overrides.clear()

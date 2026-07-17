@@ -1,8 +1,12 @@
 from __future__ import annotations
 
+from datetime import datetime
+from pathlib import Path
+from typing import Optional
 from uuid import UUID
 
-from fastapi import APIRouter, Depends, HTTPException, Response, status
+from fastapi import APIRouter, Depends, File, Form, HTTPException, Response, UploadFile, status
+from fastapi.responses import FileResponse
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
@@ -17,6 +21,7 @@ from app.db.session import get_db
 from app.models.sample import Sample
 from app.models.sample_photo import SamplePhoto
 from app.schemas.sample_photo import SamplePhotoCreate, SamplePhotoRead
+from app.services.sample_image_storage import SampleImageStorage, get_sample_image_storage
 
 router = APIRouter(tags=["sample_photos"])
 
@@ -36,6 +41,64 @@ def create_sample_photo(id: UUID, payload: SamplePhotoCreate, db: Session = Depe
     db.commit()
     db.refresh(sample_photo)
     return sample_photo
+
+
+@router.post(
+    "/samples/{id}/photos/upload",
+    response_model=SamplePhotoRead,
+    status_code=status.HTTP_201_CREATED,
+    responses={**CREATED_RESPONSE, **not_found_response("Sample not found"), **VALIDATION_ERROR_RESPONSE},
+)
+async def upload_sample_photo(
+    id: UUID,
+    image: UploadFile = File(...),
+    photo_type: str = Form(...),
+    captured_at: datetime = Form(...),
+    magnification: Optional[str] = Form(default=None),
+    lighting_type: Optional[str] = Form(default=None),
+    capture_device: Optional[str] = Form(default=None),
+    notes: Optional[str] = Form(default=None),
+    db: Session = Depends(get_db),
+    storage: SampleImageStorage = Depends(get_sample_image_storage),
+) -> SamplePhoto:
+    if db.get(Sample, id) is None:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Sample not found")
+
+    if not image.content_type or not image.content_type.startswith("image/"):
+        raise HTTPException(status_code=status.HTTP_415_UNSUPPORTED_MEDIA_TYPE, detail="Uploaded file must be an image")
+
+    image_bytes = await image.read()
+    if not image_bytes:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Image upload must not be empty")
+
+    stored_image = storage.save(id, image_bytes, image.content_type)
+    sample_photo = SamplePhoto(
+        sample_id=id,
+        image_url=stored_image.public_path,
+        thumbnail_url=None,
+        photo_type=photo_type,
+        magnification=magnification,
+        lighting_type=lighting_type,
+        capture_device=capture_device,
+        notes=notes,
+        captured_at=captured_at,
+    )
+    db.add(sample_photo)
+    db.commit()
+    db.refresh(sample_photo)
+    return sample_photo
+
+
+@router.get("/media/samples/{sample_id}/{filename}", response_class=FileResponse)
+def get_uploaded_sample_photo(
+    sample_id: UUID,
+    filename: str,
+    storage: SampleImageStorage = Depends(get_sample_image_storage),
+) -> FileResponse:
+    image_path = storage.resolve(Path("samples") / str(sample_id) / filename)
+    if not image_path.is_file():
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Sample image not found")
+    return FileResponse(image_path)
 
 
 @router.get(

@@ -126,6 +126,11 @@ struct AIResultDTO: Codable, Identifiable, Equatable {
     let recommendation: String?
     let economicPotential: String?
     let confidenceScore: Decimal?
+    let summary: String?
+    let shouldSave: Bool?
+    let reason: String?
+    let analyzedAt: Date?
+    let fieldObservation: FieldObservation?
     let createdAt: Date
 
     enum CodingKeys: String, CodingKey {
@@ -140,7 +145,68 @@ struct AIResultDTO: Codable, Identifiable, Equatable {
         case recommendation
         case economicPotential = "economic_potential"
         case confidenceScore = "confidence_score"
+        case summary
+        case shouldSave = "should_save"
+        case reason
+        case analyzedAt = "analyzed_at"
+        case fieldObservation = "field_observation"
         case createdAt = "created_at"
+    }
+}
+
+struct AIResultCreateRequestDTO: Codable, Equatable {
+    let modelName: String
+    let modelVersion: String
+    let mineralsJSON: [String: JSONValue]
+    let textureDescription: String?
+    let grainSizeBand: String?
+    let evidenceNotes: String?
+    let recommendation: String?
+    let economicPotential: String?
+    let confidenceScore: Decimal?
+    let summary: String
+    let shouldSave: Bool
+    let reason: String
+    let analyzedAt: Date
+    let fieldObservation: FieldObservation?
+
+    init(
+        analysis: AIAnalysisResult,
+        fieldObservation: FieldObservation?,
+        modelName: String = "openai-responses",
+        modelVersion: String = "geolens-observation-v2-2026-07-09"
+    ) {
+        self.modelName = modelName
+        self.modelVersion = modelVersion
+        mineralsJSON = ["predictions": .array([])]
+        textureDescription = fieldObservation?.texture
+        grainSizeBand = fieldObservation?.grainSize
+        evidenceNotes = analysis.reason
+        recommendation = analysis.recommendation
+        economicPotential = nil
+        confidenceScore = Decimal(string: String(analysis.confidence))
+        summary = analysis.summary
+        shouldSave = analysis.shouldSave
+        reason = analysis.reason
+        analyzedAt = analysis.analyzedAt
+        self.fieldObservation = fieldObservation
+    }
+
+    enum CodingKeys: String, CodingKey {
+        case modelName = "model_name"
+        case modelVersion = "model_version"
+        case mineralsJSON = "minerals_json"
+        case textureDescription = "texture_description"
+        case grainSizeBand = "grain_size_band"
+        case evidenceNotes = "evidence_notes"
+        case recommendation
+        case economicPotential = "economic_potential"
+        case confidenceScore = "confidence_score"
+        case summary
+        case shouldSave = "should_save"
+        case reason
+        case analyzedAt = "analyzed_at"
+        case fieldObservation = "field_observation"
     }
 }
 

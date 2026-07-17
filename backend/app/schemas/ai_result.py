@@ -6,6 +6,8 @@ from uuid import UUID
 
 from pydantic import BaseModel, ConfigDict
 
+from app.schemas.field_observation import FieldObservation
+
 
 class AIResultBase(BaseModel):
     model_name: str
@@ -19,7 +21,15 @@ class AIResultBase(BaseModel):
     confidence_score: Optional[float] = None
 
 
-class AIResultRead(AIResultBase):
+class AIResultCreate(AIResultBase):
+    summary: Optional[str] = None
+    should_save: Optional[bool] = None
+    reason: Optional[str] = None
+    analyzed_at: Optional[datetime] = None
+    field_observation: Optional[FieldObservation] = None
+
+
+class AIResultRead(AIResultCreate):
     model_config = ConfigDict(from_attributes=True)
 
     id: UUID

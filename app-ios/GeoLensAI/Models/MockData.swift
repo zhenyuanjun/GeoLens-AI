@@ -119,7 +119,7 @@ extension SamplePreview {
             status: status,
             location: location,
             notes: notes,
-            texture: aiResult.textureDescription ?? texture,
+            texture: aiResult.textureDescription ?? aiResult.summary ?? texture,
             grainSize: aiResult.grainSizeBand ?? grainSize,
             recommendation: aiResult.recommendation ?? recommendation,
             economicPotential: aiResult.economicPotential?.capitalized ?? economicPotential,

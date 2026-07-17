@@ -113,6 +113,13 @@ cd backend
 alembic upgrade head
 ```
 
+In local development, backend startup idempotently creates a demo user and an
+`El Capitan` project when the corresponding tables are empty. This makes a
+fresh migrated database immediately usable by `POST /samples`. The bootstrap
+is enabled only for `development`, `dev`, `local`, `test`, and `testing`
+environments. Set `BOOTSTRAP_DEMO_DATA=false` to disable it locally; production
+and other non-local environments never run the demo bootstrap.
+
 Start the API:
 
 ```bash
@@ -289,8 +296,8 @@ http://127.0.0.1:8010/openapi.json
 - Health check
 - Projects CRUD
 - Samples CRUD
-- Sample Photos create/list/delete
-- AI Results / Analyze create/list
+- Sample Photos create/upload/read/list/delete with persisted image files
+- AI Results / Analyze create/list, including persisted field observations
 - Responses API field observation analysis
 - Reports create/list
 - Lab Results create/list
@@ -310,9 +317,10 @@ http://127.0.0.1:8010/openapi.json
 - Human field observations stored separately from AI decision support
 - Mock and backend-powered field observation analysis
 - Capture -> Analyze -> Decide -> Save workflow state
-- Save Sample local draft state with inline validation and project selection
+- Save Sample backend persistence with inline validation and project selection
+- Stored image upload and existing AI/observation persistence without reanalysis
 - Samples list
-- Sample Detail with local observation summary and JSON export
+- Sample Detail with local or backend-persisted observation summary and JSON export
 - AI decision review flow
 - Report Preview read-only flow
 - Settings
@@ -323,7 +331,7 @@ http://127.0.0.1:8010/openapi.json
 ## Known Limitations
 
 - No authentication or user session flow yet.
-- The current Save Sample screen prepares a local draft; full sample synchronization is not complete.
+- Save uses a short multi-request workflow; if an attachment write fails, the client attempts to remove the newly created sample.
 - AI output is field decision support, not a final assay or mineral classification.
 - Report PDF generation is a metadata/stub flow, not a full layout engine.
 - Lab Result and Feedback iOS detail flows are not fully connected yet.

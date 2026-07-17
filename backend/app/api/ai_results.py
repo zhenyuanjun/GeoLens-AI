@@ -12,7 +12,7 @@ from app.api.openapi_responses import CREATED_RESPONSE, OK_RESPONSE, VALIDATION_
 from app.db.session import get_db
 from app.models.ai_result import AIResult
 from app.models.sample import Sample
-from app.schemas.ai_result import AIResultRead
+from app.schemas.ai_result import AIResultCreate, AIResultRead
 
 router = APIRouter(tags=["ai_results"])
 
@@ -87,6 +87,31 @@ def analyze_sample(id: UUID, db: Session = Depends(get_db)) -> AIResult:
 
     ai_result = AIResult(sample_id=id, **_build_mock_analysis(sample))
     sample.status = "analyzed"
+    db.add(ai_result)
+    db.commit()
+    db.refresh(ai_result)
+    return ai_result
+
+
+@router.post(
+    "/samples/{id}/ai-results",
+    response_model=AIResultRead,
+    status_code=status.HTTP_201_CREATED,
+    responses={**CREATED_RESPONSE, **not_found_response("Sample not found"), **VALIDATION_ERROR_RESPONSE},
+)
+def create_ai_result(id: UUID, payload: AIResultCreate, db: Session = Depends(get_db)) -> AIResult:
+    """Persist an analysis result that was already produced by the field-observation endpoint."""
+    if db.get(Sample, id) is None:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Sample not found")
+
+    values = payload.model_dump(exclude={"field_observation"})
+    if payload.confidence_score is not None:
+        values["confidence_score"] = Decimal(str(payload.confidence_score))
+    if payload.field_observation is not None:
+        observation = payload.field_observation.model_copy(update={"sample_id": id})
+        values["field_observation"] = observation.model_dump(mode="json", by_alias=True)
+
+    ai_result = AIResult(sample_id=id, **values)
     db.add(ai_result)
     db.commit()
     db.refresh(ai_result)

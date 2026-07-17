@@ -3,6 +3,7 @@ import SwiftUI
 
 struct CaptureView: View {
     @EnvironmentObject private var environment: AppEnvironment
+    @EnvironmentObject private var navigation: AppNavigation
     @EnvironmentObject private var scanSessionStore: ScanSessionStore
 
     let sample: SamplePreview
@@ -10,7 +11,6 @@ struct CaptureView: View {
     @StateObject private var captureViewModel = CaptureViewModel()
     @State private var selectedCaptureMode: CaptureMode = .rock
     @State private var selectedPhotoItem: PhotosPickerItem?
-    @State private var navigateToAnalysis = false
 
     init(sample: SamplePreview = MockData.samples[0]) {
         self.sample = sample
@@ -21,7 +21,7 @@ struct CaptureView: View {
             VStack(spacing: 18) {
                 PageHeader(
                     title: "Scan",
-                    subtitle: "Rock or microscope photo capture",
+                    subtitle: "Camera, microscope, macro, or photo import",
                     systemImage: "viewfinder"
                 )
 
@@ -81,9 +81,6 @@ struct CaptureView: View {
                 await importPhoto(item)
                 selectedPhotoItem = nil
             }
-        }
-        .navigationDestination(isPresented: $navigateToAnalysis) {
-            AIResultView(sample: sample)
         }
     }
 
@@ -184,10 +181,10 @@ struct CaptureView: View {
         if let session = scanSessionStore.readySession,
            captureViewModel.capturedImage == nil {
             PrimaryButton(
-                title: session.aiAnalysisResult == nil ? "Analyze Current Photo" : "View Decision",
+                title: session.aiAnalysisResult == nil ? "Open Analysis" : "Review in Analysis",
                 systemImage: "sparkles"
             ) {
-                navigateToAnalysis = true
+                navigation.selectedTab = .analysis
             }
         } else {
             switch captureViewModel.phase {
@@ -214,7 +211,7 @@ struct CaptureView: View {
                     }
                     .buttonStyle(.bordered)
 
-                    PrimaryButton(title: "Analyze Photo", systemImage: "sparkles") {
+                    PrimaryButton(title: "Continue to Analysis", systemImage: "sparkles") {
                         analyzeCapturedPhoto()
                     }
                 }
@@ -283,7 +280,7 @@ struct CaptureView: View {
         case .ready:
             if let session = scanSessionStore.readySession {
                 ScanStatusPanel(
-                    title: session.aiAnalysisResult == nil ? "Photo ready" : "Decision ready",
+                    title: "Active photo already captured",
                     message: readySessionMessage(session),
                     systemImage: "checkmark.seal",
                     tint: .teal
@@ -308,15 +305,8 @@ struct CaptureView: View {
     }
 
     private func readySessionMessage(_ session: ScanSession) -> String {
-        if let analysis = session.aiAnalysisResult {
-            return analysis.shouldSave ? "AI recommends saving this as a local draft." : "AI recommends retaking instead of saving."
-        }
-
-        if session.storedImage != nil {
-            return "Captured locally. Next step: Analyze Photo."
-        }
-
-        return "\(session.scanType) • \(Int(session.confidence * 100))% confidence • \(session.recommendedNextStep)"
+        let nextStep = session.aiAnalysisResult == nil ? "run analysis" : "review the decision"
+        return "Open Analysis to \(nextStep), or start over here to replace the photo."
     }
 
     private var busyMessage: String {
@@ -359,7 +349,7 @@ struct CaptureView: View {
             fieldObservation: fieldObservation,
             sample: sample
         )
-        navigateToAnalysis = true
+        navigation.selectedTab = .analysis
     }
 }
 

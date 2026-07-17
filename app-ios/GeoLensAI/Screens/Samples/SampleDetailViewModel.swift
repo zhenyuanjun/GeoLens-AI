@@ -97,7 +97,12 @@ final class SampleDetailViewModel: ObservableObject {
                 labResults,
                 reports
             )
+            let persistedObservation = loadedAIResults
+                .sorted(by: { $0.createdAt > $1.createdAt })
+                .compactMap(\.fieldObservation)
+                .first
             let observation = observationStore.observations(sampleID: loadedSample.id).first
+                ?? persistedObservation
 
             let detail = SampleDetailData(
                 sampleDTO: loadedSample,

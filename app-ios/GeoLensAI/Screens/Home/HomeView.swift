@@ -1,90 +1,72 @@
 import SwiftUI
 
 struct HomeView: View {
-    private let latestSample = MockData.samples[0]
-    private let secondSample = MockData.samples[1]
+    @EnvironmentObject private var navigation: AppNavigation
+    @EnvironmentObject private var scanSessionStore: ScanSessionStore
 
     var body: some View {
         ScrollView {
             VStack(spacing: 18) {
                 PageHeader(
                     title: "Field Mission",
-                    subtitle: "Today's AI geology workspace",
+                    subtitle: "Mission control and next actions",
                     systemImage: "mountain.2"
                 )
 
                 VStack(spacing: 12) {
-                    MissionHero(sample: latestSample)
+                    MissionHero(hasActiveSession: scanSessionStore.hasSession)
 
-                    NavigationLink {
-                        CaptureView(sample: latestSample)
-                    } label: {
-                        ScanActionCard()
+                    if let session = scanSessionStore.readySession {
+                        Button {
+                            navigation.selectedTab = .analysis
+                        } label: {
+                            ContinueSessionCard(session: session)
+                        }
+                        .buttonStyle(.plain)
+
+                        Button {
+                            navigation.selectedTab = .scan
+                        } label: {
+                            MissionRow(
+                                title: "Open capture workspace",
+                                subtitle: "Review or replace the current field photo in Scan",
+                                systemImage: "viewfinder"
+                            )
+                        }
+                        .buttonStyle(.plain)
+                    } else {
+                        Button {
+                            navigation.selectedTab = .scan
+                        } label: {
+                            ScanActionCard()
+                        }
+                        .buttonStyle(.plain)
                     }
-                    .buttonStyle(.plain)
                 }
                 .padding(.horizontal)
 
                 LazyVGrid(columns: [GridItem(.flexible()), GridItem(.flexible())], spacing: 12) {
-                    QueueTile(value: "2", label: "Pending AI", color: .indigo, systemImage: "sparkles")
-                    QueueTile(value: "1", label: "Pending save", color: .teal, systemImage: "tray.and.arrow.down")
-                    QueueTile(value: "1", label: "Pending upload", color: .orange, systemImage: "icloud.and.arrow.up")
-                    QueueTile(value: "3", label: "Scans today", color: .purple, systemImage: "viewfinder")
+                    QueueTile(value: activeScanCount, label: "Active scan", color: .teal, systemImage: "viewfinder")
+                    QueueTile(value: pendingAnalysisCount, label: "Pending analysis", color: .indigo, systemImage: "sparkles")
+                    QueueTile(value: reviewCount, label: "Needs review", color: .purple, systemImage: "checkmark.seal")
+                    QueueTile(value: pendingSaveCount, label: "Pending save", color: .orange, systemImage: "tray.and.arrow.down")
                 }
                 .padding(.horizontal)
 
-                VStack(spacing: 12) {
-                    NavigationLink {
-                        AIWorkbenchView()
-                    } label: {
-                        MissionRow(
-                            title: "Review AI field reads",
-                            subtitle: "Confirm what should become a saved sample",
-                            systemImage: "sparkles"
-                        )
-                    }
-                    .buttonStyle(.plain)
-
-                    NavigationLink {
-                        AIWorkbenchView()
-                    } label: {
-                        MissionRow(
-                            title: "Review AI decision",
-                            subtitle: "Analyze a captured photo before creating a local draft",
-                            systemImage: "checkmark.seal"
-                        )
-                    }
-                    .buttonStyle(.plain)
-
-                    NavigationLink {
-                        SettingsView()
-                    } label: {
-                        MissionRow(
-                            title: "Field setup",
-                            subtitle: "Capture defaults and output settings",
-                            systemImage: "slider.horizontal.3"
-                        )
-                    }
-                    .buttonStyle(.plain)
+                NavigationLink {
+                    SettingsView()
+                } label: {
+                    MissionRow(
+                        title: "Field setup",
+                        subtitle: "Capture defaults and output settings",
+                        systemImage: "slider.horizontal.3"
+                    )
                 }
+                .buttonStyle(.plain)
                 .padding(.horizontal)
 
                 SectionBlock(title: "Recent Activity", systemImage: "clock.arrow.circlepath") {
-                    ActivityRow(
-                        title: "AI read completed",
-                        subtitle: "Sample \(latestSample.sampleNumber) needs save/report decision",
-                        systemImage: "sparkles"
-                    )
-                    ActivityRow(
-                        title: "Scan held for retake",
-                        subtitle: "\(secondSample.mineName) microscope frame is low confidence",
-                        systemImage: "camera.macro"
-                    )
-                    ActivityRow(
-                        title: "Field summary ready",
-                        subtitle: "Report metadata available for export",
-                        systemImage: "doc.richtext"
-                    )
+                    recentActivity
                 }
                 .padding(.horizontal)
             }
@@ -92,10 +74,65 @@ struct HomeView: View {
         }
         .background(Color(.systemGroupedBackground))
     }
+
+    @ViewBuilder
+    private var recentActivity: some View {
+        if let session = scanSessionStore.readySession {
+            ActivityRow(
+                title: "Field photo captured",
+                subtitle: "\(session.scanType) • \(session.capturedAt.formatted(date: .abbreviated, time: .shortened))",
+                systemImage: "camera.viewfinder"
+            )
+
+            if let result = session.aiAnalysisResult {
+                ActivityRow(
+                    title: "Decision support ready",
+                    subtitle: result.shouldSave ? "Review the recommendation before saving." : "Review the recommendation before retaking or discarding.",
+                    systemImage: "checkmark.seal"
+                )
+            } else {
+                ActivityRow(
+                    title: "Analysis pending",
+                    subtitle: "The current photo is waiting in Analysis.",
+                    systemImage: "sparkles"
+                )
+            }
+        } else {
+            ActivityRow(
+                title: "Ready for a field scan",
+                subtitle: "No active scan or analysis is waiting for review.",
+                systemImage: "viewfinder"
+            )
+        }
+    }
+
+    private var activeScanCount: String {
+        scanSessionStore.hasSession ? "1" : "0"
+    }
+
+    private var pendingAnalysisCount: String {
+        guard let session = scanSessionStore.readySession else {
+            return "0"
+        }
+        return session.aiAnalysisResult == nil ? "1" : "0"
+    }
+
+    private var reviewCount: String {
+        scanSessionStore.readySession?.aiAnalysisResult == nil ? "0" : "1"
+    }
+
+    private var pendingSaveCount: String {
+        guard let session = scanSessionStore.readySession,
+              session.aiAnalysisResult?.shouldSave == true,
+              session.linkedSampleDraft.state == .notStarted else {
+            return "0"
+        }
+        return "1"
+    }
 }
 
 private struct MissionHero: View {
-    let sample: SamplePreview
+    let hasActiveSession: Bool
 
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
@@ -106,7 +143,7 @@ private struct MissionHero: View {
                         .foregroundStyle(.secondary)
                         .textCase(.uppercase)
 
-                    Text("Scan, triage, save only what matters")
+                    Text(hasActiveSession ? "Continue the current field read" : "Capture evidence, then decide")
                         .font(.title2.bold())
                         .fixedSize(horizontal: false, vertical: true)
                 }
@@ -118,14 +155,14 @@ private struct MissionHero: View {
                     .foregroundStyle(.teal)
             }
 
-            Text("Start with a rock or microscope image, use AI for an initial field read, then decide whether to save a sample or export a field summary.")
+            Text("Use Scan for the field photo and Analysis for decision support. Save only the evidence that matters.")
                 .font(.subheadline)
                 .foregroundStyle(.secondary)
 
-            HStack(spacing: 8) {
-                MissionPill(text: sample.mineName, systemImage: "mappin.and.ellipse")
-                MissionPill(text: "Field mode", systemImage: "switch.2")
-            }
+            MissionPill(
+                text: hasActiveSession ? "Session in progress" : "Ready to scan",
+                systemImage: hasActiveSession ? "circle.fill" : "checkmark.circle"
+            )
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .padding(18)
@@ -141,13 +178,44 @@ private struct ScanActionCard: View {
                 .foregroundStyle(.teal)
 
             VStack(alignment: .leading, spacing: 4) {
-                Text("Quick Scan")
+                Text("Start a Field Scan")
                     .font(.headline)
                     .foregroundStyle(.primary)
 
-                Text("Rock or microscope photo")
+                Text("Open the capture workspace")
                     .font(.subheadline)
                     .foregroundStyle(.secondary)
+            }
+
+            Spacer()
+
+            Image(systemName: "chevron.right.circle")
+                .font(.title3)
+                .foregroundStyle(.tertiary)
+        }
+        .padding(16)
+        .background(Color(.secondarySystemBackground), in: RoundedRectangle(cornerRadius: 12))
+    }
+}
+
+private struct ContinueSessionCard: View {
+    let session: ScanSession
+
+    var body: some View {
+        HStack(spacing: 14) {
+            Image(systemName: session.aiAnalysisResult == nil ? "sparkles.rectangle.stack" : "checkmark.seal.fill")
+                .font(.system(size: 38))
+                .foregroundStyle(.indigo)
+
+            VStack(alignment: .leading, spacing: 4) {
+                Text(session.aiAnalysisResult == nil ? "Continue Analysis" : "Review Decision")
+                    .font(.headline)
+                    .foregroundStyle(.primary)
+
+                Text(session.scanType)
+                    .font(.subheadline)
+                    .foregroundStyle(.secondary)
+                    .lineLimit(1)
             }
 
             Spacer()
@@ -180,6 +248,7 @@ private struct QueueTile: View {
                 .font(.caption)
                 .foregroundStyle(.secondary)
                 .lineLimit(1)
+                .minimumScaleFactor(0.85)
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .padding(16)

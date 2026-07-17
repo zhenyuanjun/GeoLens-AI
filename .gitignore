@@ -27,6 +27,8 @@ dist/
 *.sqlite3
 *.log
 logs/
+backend/data/
+/photo/
 
 # Xcode / SwiftUI
 DerivedData/

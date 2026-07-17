@@ -1,15 +1,15 @@
 import SwiftUI
 
 struct NewSampleView: View {
-    @Environment(\.dismiss) private var dismiss
     @EnvironmentObject private var environment: AppEnvironment
+    @EnvironmentObject private var navigation: AppNavigation
     @EnvironmentObject private var scanSessionStore: ScanSessionStore
     @EnvironmentObject private var saveSampleDraftStore: SaveSampleDraftStore
 
     @StateObject private var projectPickerViewModel = ProjectPickerViewModel()
     @StateObject private var submissionViewModel = SaveSampleSubmissionViewModel()
     @State private var createdSamplePreview: SamplePreview?
-    @State private var savedSampleDestination: SamplePreview?
+    @State private var submissionValidationMessage: String?
 
     private let sampleTypes = ["Ore", "Rock", "Core", "Gravel", "Unknown"]
 
@@ -89,15 +89,17 @@ struct NewSampleView: View {
         }
         .onChange(of: saveSampleDraftStore.draft) { _, _ in
             saveSampleDraftStore.markEditing()
+            submissionValidationMessage = nil
+
+            if case .failed = submissionViewModel.state {
+                submissionViewModel.reset()
+            }
         }
         .onChange(of: saveSampleDraftStore.draft.projectID) { _, projectID in
             updateSelectedProjectName(projectID: projectID)
         }
         .onChange(of: saveSampleDraftStore.draft.projectName) { _, _ in
             resolveDraftProjectIfNeeded()
-        }
-        .navigationDestination(item: $savedSampleDestination) { sample in
-            SampleDetailView(sample: sample, showsSavedConfirmation: true)
         }
     }
 
@@ -106,6 +108,10 @@ struct NewSampleView: View {
         Section("Next Step") {
             switch submissionViewModel.state {
             case .idle:
+                if let submissionValidationMessage {
+                    SaveValidationError(message: submissionValidationMessage)
+                }
+
                 keepSampleButton
 
                 Text("This creates the sample record and opens the saved sample detail.")
@@ -121,9 +127,15 @@ struct NewSampleView: View {
                 }
             case .succeeded:
                 if let createdSamplePreview {
-                    SampleSaveCompletionPanel(sample: createdSamplePreview) {
-                        savedSampleDestination = createdSamplePreview
-                    }
+                    SampleSaveCompletionPanel(
+                        sample: createdSamplePreview,
+                        openSample: {
+                            navigation.openSample(createdSamplePreview)
+                        },
+                        openSamples: {
+                            navigation.selectedTab = .samples
+                        }
+                    )
                 } else {
                     Label("Sample saved successfully.", systemImage: "checkmark.seal.fill")
                         .font(.subheadline.weight(.semibold))
@@ -138,6 +150,8 @@ struct NewSampleView: View {
 
     private var keepSampleButton: some View {
         PrimaryButton(title: "Keep Sample", systemImage: "checkmark.seal") {
+            debugSubmission("Keep Sample tapped")
+
             Task {
                 await keepSample()
             }
@@ -247,10 +261,26 @@ struct NewSampleView: View {
     }
 
     private func resolveDraftProjectIfNeeded() {
-        guard saveSampleDraftStore.draft.projectID == nil,
-              !saveSampleDraftStore.draft.projectName.isEmpty,
-              let project = projectPickerViewModel.projects.first(where: { $0.name == saveSampleDraftStore.draft.projectName }) else {
+        guard saveSampleDraftStore.draft.projectID == nil else {
             return
+        }
+
+        let projects = projectPickerViewModel.projects
+        let draftProjectName = saveSampleDraftStore.draft.projectName
+            .trimmingCharacters(in: .whitespacesAndNewlines)
+        let namedProject = projects.first {
+            $0.name.compare(draftProjectName, options: [.caseInsensitive, .diacriticInsensitive]) == .orderedSame
+        }
+
+        guard let project = namedProject ?? (projects.count == 1 ? projects[0] : nil) else {
+            if !projects.isEmpty {
+                debugSubmission("Project selection is required; the scan project did not match any of the \(projects.count) backend projects")
+            }
+            return
+        }
+
+        if namedProject == nil {
+            debugSubmission("Selected the only available backend project for this scan")
         }
 
         saveSampleDraftStore.draft.projectID = project.id
@@ -271,17 +301,27 @@ struct NewSampleView: View {
 
     private func keepSample() async {
         if case .submitting = submissionViewModel.state {
+            debugSubmission("Ignoring duplicate tap while submission is in progress")
             return
         }
 
         if case .succeeded = submissionViewModel.state {
-            savedSampleDestination = createdSamplePreview
+            debugSubmission("Sample is already saved; opening Sample Detail")
+            if let createdSamplePreview {
+                navigation.openSample(createdSamplePreview)
+            }
             return
         }
 
         guard saveSampleDraftStore.confirmReady() else {
+            let message = currentValidationMessage
+            submissionValidationMessage = message
+            debugSubmission("Submission blocked by validation: \(message)")
             return
         }
+
+        submissionValidationMessage = nil
+        debugSubmission("Validation passed; calling SaveSampleSubmissionViewModel.submit()")
 
         await submissionViewModel.submit(
             draftStore: saveSampleDraftStore,
@@ -289,10 +329,42 @@ struct NewSampleView: View {
         )
 
         guard let createdSample = submissionViewModel.createdSample else {
+            debugSubmission("Submission finished without a created sample; state: \(String(describing: submissionViewModel.state))")
             return
         }
 
+        debugSubmission("Submission succeeded for sample \(createdSample.id.uuidString); opening Sample Detail")
         completeSave(createdSample)
+    }
+
+    private var currentValidationMessage: String {
+        var messages: [String] = []
+
+        if saveSampleDraftStore.validationErrors[.project] != nil {
+            switch projectPickerViewModel.state {
+            case .idle, .loading:
+                messages.append("Projects are still loading. Wait for a project to become available, then try again.")
+            case .empty:
+                messages.append("No backend projects are available. Create or sync a project before keeping this sample.")
+            case .failed(let message):
+                messages.append("Projects could not be loaded: \(message)")
+            case .loaded:
+                messages.append("Select a project before keeping this sample.")
+            }
+        }
+
+        let remainingFields: [SaveSampleDraftField] = [.sampleNumber, .sampleType]
+        messages.append(contentsOf: remainingFields.compactMap { saveSampleDraftStore.validationErrors[$0] })
+
+        return messages.isEmpty
+            ? "Complete the required fields before keeping this sample."
+            : messages.joined(separator: " ")
+    }
+
+    private func debugSubmission(_ message: String) {
+        #if DEBUG
+        print("[GeoLensAI][SaveSample] \(message)")
+        #endif
     }
 
     private func completeSave(_ sample: SampleDTO) {
@@ -300,7 +372,7 @@ struct NewSampleView: View {
         createdSamplePreview = preview
         scanSessionStore.markSampleDraftLinked()
         linkCurrentObservation(to: sample.id)
-        savedSampleDestination = preview
+        navigation.openSample(preview)
     }
 
     private func linkCurrentObservation(to sampleID: UUID) {
@@ -339,6 +411,7 @@ struct NewSampleView: View {
 private struct SampleSaveCompletionPanel: View {
     let sample: SamplePreview
     let openSample: () -> Void
+    let openSamples: () -> Void
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
@@ -360,9 +433,7 @@ private struct SampleSaveCompletionPanel: View {
             .buttonStyle(.borderedProminent)
             .tint(.teal)
 
-            NavigationLink {
-                SamplesListView()
-            } label: {
+            Button(action: openSamples) {
                 Label("Back to Samples", systemImage: "list.bullet")
                     .font(.subheadline.weight(.semibold))
                     .frame(maxWidth: .infinity)
