@@ -1,19 +1,39 @@
 # GeoLens AI iOS
 
-SwiftUI scaffold for the GeoLens AI v2 scan-first product direction.
+SwiftUI development MVP for the GeoLens AI v2 scan-first product direction.
 
 The app is organized around a dashboard plus one scan-first workflow:
 
 ```text
-Home (mission control)
-Scan (capture) -> Analysis -> Decide -> Save -> Samples
+Home
+  -> Scan
+  -> Analysis
+  -> Decision
+  -> Save
+  -> Reports
 ```
+
+Save also opens the durable record in the Samples archive.
 
 ## Run In Simulator
 
+From the repository root, prepare the backend and its best available exposure
+provider first:
+
+```bash
+OPENAI_API_KEY="sk-..." ./dev.sh
+```
+
+The default `auto` mode creates/activates the backend virtual environment,
+applies migrations, starts FastAPI, tries LAN then Cloudflare then ngrok, and
+updates the ignored `app-ios/Development.xcconfig` only after `/health` and
+`/docs` pass. No URL copying is required.
+
+Then:
+
 1. Open `app-ios/GeoLensAI.xcodeproj` in Xcode.
 2. Select the `GeoLensAI` scheme.
-3. Pick an iPhone Simulator.
+3. Pick an iPhone Simulator or connected iPhone.
 4. Press Run.
 
 ## Main Navigation
@@ -22,7 +42,7 @@ Scan (capture) -> Analysis -> Decide -> Save -> Samples
 - Scan: the only camera, microscope/macro capture, Photos import, and photo-review workspace.
 - Analysis: the active scan session, pending analysis, analysis status, and decisions waiting for review.
 - Samples: repository-backed saved-sample search, filtering, and detail only.
-- Reports: aggregate trends, project summaries, and report/export previews.
+- Reports: the primary home for current and saved structured AI reports.
 
 Settings is a secondary utility screen reachable from Mission Control.
 
@@ -35,8 +55,8 @@ Settings is a secondary utility screen reachable from Mission Control.
 - Save Sample form with repository-backed persistence
 - Samples list
 - Sample Detail
-- Report dashboard
-- Report Preview / Field Summary
+- AI Reports dashboard
+- Structured AI Report detail
 - Settings
 
 ## Data Layer
@@ -48,9 +68,11 @@ Settings is a secondary utility screen reachable from Mission Control.
 - `Models/CapturedImage.swift` distinguishes camera captures from `photoLibrary` imports before storage.
 - `Models/FieldObservation.swift` stores human and AI observable field features without rock or mineral classification.
 - `Models/AIAnalysis.swift` defines the local AI decision result shape.
+- `Models/AIReport.swift` defines the structured, UI-facing report sections.
 - `Models/SaveSampleDraft.swift` owns editable Save Sample form state and the linked persisted capture/analysis references.
 - `Services/ImageStorageService.swift` persists capture files under Application Support.
 - `Services/FieldObservationStore.swift` persists local observation JSON and supports export packages without embedding image bytes.
+- `Services/AIReportMapper.swift` maps current scans and persisted AI results into concise report sections without changing the backend contract.
 - `Networking/APIClient.swift` owns JSON requests and decoding.
 - `Networking/APIEndpoint.swift` maps backend contract paths.
 - `DTOs/DTOModels.swift` mirrors backend DTOs.
@@ -76,76 +98,68 @@ All iOS backend routing lives in `Config/AppConfiguration.swift` through
 `BackendEnvironment`:
 
 - `simulator`: defaults to `http://127.0.0.1:8010`.
-- `developmentTunnel`: physical iPhone Debug builds require `GEOLENS_BACKEND_URL`.
+- `development`: physical iPhone Debug builds require `GEOLENS_BACKEND_URL`.
 - `production`: Release builds use `GEOLENS_BACKEND_URL` when set, otherwise `https://api.geolens.ai`.
 
 `APIClient` receives only `AppConfiguration.backendBaseURL`, so changing
 backend hosts does not require source edits.
 
-### Development Tunnel Workflow
+Physical-device Debug builds accept an RFC1918 LAN HTTP address or any HTTPS
+development endpoint. Release builds still require HTTPS and keep the existing
+production fallback.
 
-Run the backend locally:
+### Development Exposure Providers
 
-```bash
-cd backend
-source .venv/bin/activate
-uvicorn app.main:app --host 127.0.0.1 --port 8010 --reload
-```
+The repository-level `./dev.sh` is the authoritative development workflow.
+Each provider is isolated under `scripts/providers/` and exposes the same
+backend, health, docs, validation, DNS, and failure fields. `APIClient` still
+receives only `AppConfiguration.backendBaseURL`; it cannot tell whether that URL
+came from LAN, Cloudflare, ngrok, or production.
 
-In another shell, start a tunnel to that local backend. With Cloudflare Tunnel,
-once `cloudflared` is available on your machine:
-
-```bash
-cloudflared tunnel --url http://127.0.0.1:8010
-```
-
-Copy the generated HTTPS URL, for example
-`https://xxxxx.trycloudflare.com`.
-
-Set exactly one iOS configuration value:
+Choose explicitly or use the default fallback chain:
 
 ```bash
-cp app-ios/Development.xcconfig.example app-ios/Development.xcconfig
+./dev.sh --provider lan          # simplest path when Mac and iPhone share Wi-Fi
+./dev.sh --provider cloudflare   # Cloudflare Quick Tunnel
+./dev.sh --provider ngrok        # ngrok HTTPS endpoint
+./dev.sh --provider production   # real backend; local FastAPI is not started
+./dev.sh --provider auto         # LAN -> Cloudflare -> ngrok
 ```
 
-Edit `app-ios/Development.xcconfig`:
+LAN auto-detection uses the Mac's active private IPv4 address. Set
+`GEOLENS_IPHONE_IP=<phone-private-ip>` for a strict same-/24 check, or
+`GEOLENS_DISABLE_LAN=1` when the phone is on another network. Ngrok needs its
+one-time authtoken configuration. Cloudflare reports both local resolver and
+`1.1.1.1` results so a blocked `trycloudflare.com` hostname produces an exact
+reason and auto mode can continue to ngrok. Without `GEOLENS_IPHONE_IP`, the
+LAN check is a Mac-side heuristic: the bootstrap verifies the private address
+and endpoints from the Mac but cannot prove that an iPhone can initiate the
+connection.
 
-```text
-GEOLENS_BACKEND_URL = https:/$()/xxxxx.trycloudflare.com
-GEOLENS_DEVELOPMENT_TEAM = YOUR_APPLE_TEAM_ID
+Operational commands are provider-neutral:
+
+```bash
+./dev.sh doctor       # provider/backend/health/docs/DNS/fallback conclusion
+./dev.sh test         # selected backend connectivity test
+./dev.sh logs         # backend and all provider logs
+./dev.sh restart      # explicit stop followed by start
+./dev.sh stop         # stop every process managed by the bootstrap
 ```
 
-Note: xcconfig treats `//` as a comment, so use `https:/$()/` before the host.
-The team ID is optional and is only needed for physical-device code signing.
-`Development.xcconfig` is ignored so neither value is committed.
+Do not enable `GEOLENS_BACKEND_URL` in the shared Xcode scheme: runtime scheme
+variables override `Development.xcconfig` and can leave the app on an expired
+tunnel. `./dev.sh doctor` reports this condition and other URL mismatches.
 
-Alternatively, edit the `GeoLensAI` scheme, open `Run > Arguments`, enable
-`GEOLENS_BACKEND_URL`, and set:
-
-```text
-GEOLENS_BACKEND_URL=https://xxxxx.trycloudflare.com
-```
-
-Launch Xcode, run the app on an iPhone, capture a photo, and choose Analyze.
-The phone talks to the HTTPS tunnel URL, not your Mac's LAN IP. When the tunnel
-URL changes, update only `GEOLENS_BACKEND_URL`.
-
-To point at production without code changes, use the same key:
-
-```text
-GEOLENS_BACKEND_URL=https://api.geolens.ai
-```
-
-Physical iPhone Debug builds reject localhost, `127.0.0.1`, and non-HTTPS
-backend URLs. The simulator may use the localhost default. The app prints the
-active backend environment and URL at startup in the Xcode console.
-
-Run the backend locally with `OPENAI_API_KEY` set. The iOS app only talks to the
-GeoLens backend; it never stores or sends an OpenAI API key.
+The ignored xcconfig may still contain `GEOLENS_DEVELOPMENT_TEAM` for physical
+device signing; bootstrap URL updates preserve that setting. Provider URLs are
+written in xcconfig-safe form, including LAN HTTP. A failed provider never
+overwrites the last validated URL, and processes stay available for diagnosis
+until `./dev.sh stop`. The OpenAI key and tunnel credentials stay in the shell
+or ignored `.env` file and are never copied into the iOS app.
 
 ## Current Scope
 
-- Scan-first UI scaffold is in place.
+- The scan-first five-tab UI and core capture-to-save flow are in place.
 - Scan Session state links Capture -> Analyze -> Decide -> Save Sample.
 - `AIAnalyzer` is the analysis abstraction; `MockAIAnalyzer` returns deterministic decision support without uploading images, and `RemoteAIAnalyzer` calls the backend analysis endpoint.
 - Save Sample edits and validates a draft, then persists it through `GeoLensRepository.saveSample(_:)`.
@@ -153,7 +167,9 @@ GeoLens backend; it never stores or sends an OpenAI API key.
 - Mock save keeps the same repository contract for offline mode, and successful saves automatically open the newly created Sample Detail in the Samples tab.
 - Save Sample project selection loads through `GeoLensRepository.listProjects()` and writes a real `project_id` into the create request.
 - Samples list and Sample Detail load through the repository.
-- Analysis uses the configured analyzer for active captured photos; Report Preview reads through the repository.
+- Analysis uses the configured analyzer for active captured photos; Reports maps the current session and repository-backed saved AI results into one structured viewing area.
+- The structured AI report is a UI-facing projection. It is not written to the
+  backend `reports` table and does not generate or export a PDF yet.
 - Camera capture MVP uses `CaptureProvider` with AVFoundation on device and mock capture in Simulator.
 - Scan can import one image from Photos as a secondary path; imported photos are persisted through `ImageStorageService` and enter the same review, observation, analysis, and Save Sample flow.
 - Capture mode supports Rock, Microscope, and Macro; Microscope stores a default `200x` magnification in `CaptureMetadata`.
@@ -162,4 +178,8 @@ GeoLens backend; it never stores or sends an OpenAI API key.
 - Every captured photo creates a local `FieldObservation` linked by image ID. Human notes are editable before analysis and are not overwritten by mock AI updates.
 - Sample Detail shows the local observation when present and falls back to the backend-persisted observation for surface, texture, reflective particles, AI summary, and recommended action.
 - Observation export is local JSON containing `FieldObservation`, `CaptureMetadata`, and a `StoredCapturedImage` reference only.
+- Settings is currently a display scaffold; its field defaults and export rows
+  are not editable or persisted.
 - No login, direct iOS API key, direct external AI API call, or model training is included. OpenAI credentials stay on the backend.
+- No iOS unit or UI test target is present; the current iOS validation is a
+  Simulator compile check.

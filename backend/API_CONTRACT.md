@@ -120,6 +120,10 @@ Report creation checks that the sample exists and that `generated_by` refers to
 an existing user. Current report support stores metadata and `report_url`; PDF
 generation is a stub and not a template engine.
 
+The iOS structured AI Report screen is separate from this endpoint. It derives
+a presentation model from an active scan or from repository-backed sample and
+AI-result data; it does not create a backend `Report` record.
+
 ## Lab Results
 
 | Method | Path | Request | Response | Status |

@@ -88,11 +88,15 @@ struct SamplePreview: Identifiable, Hashable {
 }
 
 extension SamplePreview {
-    init(dto: SampleDTO, fallback: SamplePreview? = nil) {
+    init(
+        dto: SampleDTO,
+        projectName: String? = nil,
+        fallback: SamplePreview? = nil
+    ) {
         self.init(
             id: dto.id,
             sampleNumber: dto.sampleNumber,
-            project: fallback?.project ?? "Project \(dto.projectID.uuidString.prefix(8))",
+            project: projectName ?? fallback?.project ?? "Project \(dto.projectID.uuidString.prefix(8))",
             mineName: dto.mineName ?? "Unknown mine",
             collector: dto.collectorName ?? "Unassigned",
             sampleType: dto.sampleType?.capitalized ?? "Unknown",

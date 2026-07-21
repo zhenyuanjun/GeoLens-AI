@@ -1,232 +1,246 @@
-# GeoLens AI V2 Information Architecture And User Flow
+# GeoLens AI V2 Information Architecture and User Flow
 
 ## Navigation Model
 
-V2 uses scan-first navigation. Bottom tabs focus on the daily field workflow,
-while secondary screens support save, setup, and detailed review.
+The SwiftUI app uses five primary tabs:
+
+1. Home
+2. Scan
+3. Analysis
+4. Samples
+5. Reports
+
+Settings is a secondary screen opened from Home. Save Sample, AI Validation,
+Sample Detail, and AI Report Detail are navigation destinations within the
+primary workflow.
 
 ## Primary Screens
 
 ### Home / Mission Control
 
-Purpose: orient the field user at app launch.
-
-Content:
-
-- Today's field mission.
-- Quick scan action.
-- Recent activity.
-- Pending AI, pending save, and pending upload.
-- Entry points to scan, AI review, samples, report export, and field settings.
+Home orients the user and routes into active work. It displays an active scan
+session when one exists, session-derived queue counts, recent sample activity,
+quick actions, and the link to Settings. The queue values are app-session UI
+state; they are not a synchronized backend job queue.
 
 ### Scan
 
-Purpose: start the workflow.
+Scan is the sole capture workspace. It supports:
 
-Content:
+- AVFoundation camera preview and capture on physical devices.
+- Deterministic mock capture in Simulator.
+- One-image import from Photos.
+- Rock, microscope, and macro capture modes.
+- Local image persistence and zoomable review.
+- Editable human notes stored in a local `FieldObservation`.
+- Retake/start-over and continuation into Analysis.
 
-- Rock / microscope scan placeholder.
-- Capture settings scaffold.
-- Analyze action.
-- Save as Sample action.
-- Scan -> Analyze -> Save -> Report flow indicator.
+Microscope mode currently records a default `200x` metadata value. The app does
+not control a microscope attachment or calibrate scale.
 
-### AI
+### Analysis
 
-Purpose: first-level AI review workspace.
-
-Content:
-
-- Pending AI review queue.
-- Latest AI field reads.
-- Decision support cards.
-- Links into AI result detail.
-- Link back to Scan for another field read.
+The Analysis Workbench displays the active `ScanSession` and its analysis
+status. It opens AI Validation to run or review the configured `AIAnalyzer`.
 
 ### Samples
 
-Purpose: saved sample archive.
-
-Content:
-
-- Saved sample cards.
-- Save Sample action.
-- Links to Sample Detail.
-- No longer the primary home screen.
+Samples is the repository-backed archive. It lists, searches, and filters
+sample records and opens Sample Detail. Sample Detail loads photos, AI results,
+lab results, and local or backend-persisted field-observation information.
 
 ### Reports
 
-Purpose: field summary and export workspace.
+Reports has two sources:
 
-Content:
+- Current Analysis: an in-session `AIReport` derived from the active analyzed
+  `ScanSession`.
+- Saved Reports: repository-backed samples enriched with their latest available
+  AI result and mapped into the same report model.
 
-- Ready-to-export summaries.
-- Report metadata preview.
-- Links to Report Preview.
-- Export pipeline status.
+The report view is structured, read-only decision support. It does not create a
+backend report row, generate a PDF, or export a document.
 
 ## Secondary Screens
 
+### AI Validation
+
+AI Validation compares human notes and observable features with the AI result,
+shows confidence and evidence, and presents three explicit human decisions:
+
+- Keep Sample
+- Retake
+- Discard
+
+The screen also links to the current structured AI report.
+
 ### Save Sample
 
-Implemented with the existing `NewSampleView` scaffold and repositioned as a
-post-scan save action.
-
-Purpose: convert a meaningful scan into a durable sample record.
+`NewSampleView` converts the selected scan into a sample. It loads projects
+through the repository, seeds editable values from the scan session, validates
+required fields, previews the payload, and submits through
+`GeoLensRepository.saveSample(_:)`.
 
 ### Sample Detail
 
-Purpose: review a saved sample through the scan-first lens.
+Sample Detail displays the durable record: overview metadata, stored photo,
+field observation, AI result, and lab-result summary. Local observation JSON can
+be exported with capture metadata and a stored-image reference; the image bytes
+are not embedded in that JSON.
 
-Sections:
+### AI Report Detail
 
-- Scan context.
-- Overview.
-- Photos.
-- AI field read.
-- Lab follow-up.
-- Field summary / report.
-
-### AI Result Detail
-
-Purpose: inspect the AI decision-support output for a sample or scan.
-
-Sections:
-
-- Likely minerals.
-- Texture.
-- Grain size.
-- Recommendation.
-- Decision support notes.
-- Save/report next steps.
-
-### Report Preview
-
-Purpose: preview a field summary for export.
-
-Sections:
-
-- Field summary cover.
-- Sample metadata.
-- AI summary.
-- Photos.
-- Export metadata.
+`AIReportView` renders summary, observations, possible mineral candidates,
+geological interpretation, economic-potential screening, recommended next
+steps, analytical methods, confidence, evidence, limitations, and capture
+context. The mapper uses cautious fallbacks when fields are missing.
 
 ### Settings
 
-Purpose: configure field defaults and local environment.
+Settings currently displays field setup, device, and export-related rows. These
+values are not editable or persisted yet.
 
-Position: secondary utility screen reachable from Mission Control.
-
-## Main User Flow
+## Product Flow
 
 ```text
-Home / Mission Control
-  -> Quick Scan
-  -> Scan Frame
-  -> AI Field Read
-  -> Save as Sample
-  -> Sample Detail
-  -> Field Summary / Report
+Home
+  |
+  v
+Scan
+  |
+  v
+Analysis
+  |
+  v
+Decision (Keep / Retake / Discard)
+  |
+  v
+Save
+  |
+  +--> Samples archive
+  |
+  v
+Reports
 ```
 
-## Scan Session Mock State
+Reports can also be opened from AI Validation before Save, and saved reports
+can be opened later from the Reports tab.
 
-The iOS app uses a transient `ScanSession` to make the v2 flow feel continuous
-before real camera capture or external AI analysis exists.
+## Technical Flow
+
+```text
+SwiftUI View
+  -> ViewModel / environment store
+  -> GeoLensRepository
+  -> APIClient
+  -> FastAPI backend
+```
+
+Not every operation traverses the entire chain:
+
+- Camera capture, image storage, scan sessions, draft editing, and observation
+  JSON persistence are local iOS concerns.
+- Remote repository reads and sample persistence use `APIClient` and FastAPI.
+- `RemoteAIAnalyzer` uses the same `APIClient` directly for the multipart field
+  observation endpoint because analysis is an analyzer concern, not a sample
+  repository read.
+- `AIReportMapper` derives UI state locally and does not call the backend.
+
+## Scan Session State
+
+`ScanSessionStore` owns transient workflow continuity:
 
 ```text
 CaptureView
-  -> ScanSessionStore.startMockScan()
-  -> AIWorkbenchView displays active session
-  -> AIResultView reads session field read
-  -> NewSampleView pre-fills local sample draft from session
+  -> ImageStorageService saves StoredCapturedImage
+  -> FieldObservationStore saves the initial human observation
+  -> ScanSessionStore.startCapturedScan(...)
+  -> AIWorkbenchView presents the session
+  -> AIResultView runs/reviews AIAnalyzer
+  -> ScanSession is updated with AIAnalysisResult
+  -> NewSampleView seeds SaveSampleDraftStore
 ```
 
-The scan session is app-only state:
+`ScanSession` is app-only state, not a backend entity. Simulator and offline
+paths can construct deterministic mock sessions, while device capture constructs
+sessions from stored images and observations.
 
-- It is not a backend entity.
-- It does not change the API contract.
-- It does not create database records.
-- It can be retried or canceled.
-- It is deterministic mock state for the current scaffold.
+## AI Analysis Flow
 
-## Save Sample Local Draft
+`AppConfiguration` chooses one `AIAnalyzer` implementation:
 
-`NewSampleView` now uses app-only draft state before backend create is wired.
+- `MockAIAnalyzer` validates the stored image and returns deterministic field
+  decision support.
+- `RemoteAIAnalyzer` sends image bytes, `FieldObservation`, and
+  `CaptureMetadata` to `POST /analysis/field-observation`.
+
+The backend service calls the OpenAI Responses API with a versioned,
+observation-first prompt and a strict `FieldObservation` schema. It preserves
+the observation identity and human notes, normalizes low-signal responses,
+retries transient provider errors, and maps timeout/provider/parse failures to
+HTTP errors. Credentials remain on the backend.
+
+## Save and Persistence Flow
 
 ```text
-ScanSessionStore.readySession
-  -> SaveSampleDraftStore.seed(from:)
-  -> ProjectPickerViewModel loads GeoLensRepository.listProjects()
-  -> user selects a project UUID
-  -> user edits local draft
-  -> local validation
-  -> SaveSampleDraftStore.beginReview()
-  -> payload preview for POST /samples
-  -> SaveSampleDraftStore.confirmReady()
-  -> GeoLensRepository.createSample()
-  -> backend POST /samples in remote mode
+SaveSampleDraftStore.confirmReady()
+  -> SaveSampleSubmissionViewModel
+  -> GeoLensRepository.saveSample(...)
 ```
 
-The local draft includes:
+Remote persistence is a short transaction-like client workflow:
 
-- Sample number.
-- Project display value.
-- Mine name.
-- Collector name.
-- Sample type.
-- Notes.
-- Linked scan session metadata.
+1. Validate the linked local image exists.
+2. `POST /samples` using the existing `SampleCreate` contract.
+3. If present, upload the linked image to
+   `POST /samples/{id}/photos/upload`.
+4. If present, persist the already-computed AI result and complete field
+   observation to `POST /samples/{id}/ai-results`.
+5. If a linked write fails, attempt `DELETE /samples/{id}` to remove the partial
+   record, then surface the original error.
+6. On success, link the local observation to the created sample and open Sample
+   Detail.
 
-This state is retained while the app process is alive, so returning to Save
-Sample shows the current local draft. It can be validated, saved locally,
-reloaded from the active scan, cleared, or canceled. It does not call the
-backend and does not create a database record.
+The AI model is not rerun during Save.
 
-The review step previews the future `POST /samples` request shape using the
-backend contract field names:
+## Mock and Remote Repositories
 
-- `project_id`
-- `sample_number`
-- `sample_type`
-- `mine_name`
-- `collector_name`
-- `latitude`
-- `longitude`
-- `gps_accuracy_m`
-- `depth_from`
-- `depth_to`
-- `notes`
-- `status`
+Both repositories implement `GeoLensRepository`:
 
-`project_id` comes from the repository-backed project picker. If no project is
-selected, local validation blocks review/ready and explains that the payload
-cannot be submitted. Linked scan metadata and AI field read content are
-displayed in the review screen, but they are not added to the backend sample
-create payload in this scaffold.
+- `MockRepository` supplies deterministic projects, samples, photos, AI results,
+  report metadata, lab results, and feedback. New samples and their linked photo
+  and AI result are retained in memory for the app process.
+- `RemoteRepository` translates repository methods into JSON or multipart
+  backend calls and implements the multi-step Save workflow.
 
-## Controlled Sample Create Wiring
+Views and view models depend on the protocol, so the UI does not branch on mock
+versus remote data. `AppConfiguration.current` defaults to `localBackend`;
+`localMock` and `localMockCapture` are explicit offline alternatives.
 
-Sample creation is now available only after the local draft has a reviewed
-payload preview and is confirmed ready. The iOS flow maps the preview to
-`SampleCreateRequestDTO`, then calls `GeoLensRepository.createSample()`.
+## Development Exposure Flow
 
-Behavior:
+```text
+./dev.sh --provider auto
+  -> start and validate local FastAPI
+  -> LANProvider
+  -> CloudflareProvider on LAN failure
+  -> NgrokProvider on Cloudflare failure
+  -> write validated URL to Development.xcconfig
+  -> AppConfiguration -> APIClient
+```
 
-- Mock mode returns a deterministic `SampleDTO` and keeps it in the in-memory
-  mock sample list.
-- Remote mode sends `POST /samples` with the existing backend `SampleCreate`
-  contract.
-- Failed creates keep the draft and payload preview available for retry.
-- Successful creates mark the scan draft as linked and show the created sample
-  with a route to Sample Detail.
+The app knows only the resulting URL. Provider detection, DNS checks, process
+ownership, health/docs probes, logging, fallback reasons, and cleanup live in
+the shell tooling. Production is excluded from auto mode and retains the
+existing `https://api.geolens.ai` fallback.
 
-## Data And Backend Notes
+## Current Boundaries
 
-- No backend runtime behavior changes in this pass.
-- No database schema changes.
-- No API contract changes.
-- iOS continues to use DTOs and repository abstraction.
-- Mock mode remains the default demo mode.
-- Remote mode remains available for supported read-only flows.
+- Auto-LAN cannot make a network request from the iPhone. Without
+  `GEOLENS_IPHONE_IP`, it assumes the active private Mac interface is shared by
+  the phone; with the variable, it performs a conservative same-`/24` check.
+- One scan session holds one persisted image.
+- Reports are derived UI models, not backend report generation.
+- Settings is not a persisted configuration system.
+- Authentication, cross-device sync identity, complete lab/feedback editing,
+  and automated iOS unit/UI tests remain future work.

@@ -6,13 +6,130 @@ field AI geologist experience: scan a rock or microscope image, get an AI
 initial read, decide whether to save it as a sample, then produce a field
 summary.
 
-The current `v0.2.0-alpha.1` snapshot connects the iOS capture and field
-observation workflow to backend AI-assisted decision support.
+The current `main` branch builds on `v0.2.0-alpha.1` with a repository-backed
+capture-to-save workflow, structured in-app AI reports, and provider-based
+development exposure. The product is a functional development MVP, not a
+production-ready release.
 
 V2 product docs:
 
 - `docs/V2_PRODUCT_VISION.md`
 - `docs/V2_IA_AND_USER_FLOW.md`
+- `docs/PROJECT_STATUS.md`
+- `docs/README.md`
+
+## One-command Local Development
+
+Install these machine-level prerequisites once:
+
+- Xcode and its command-line tools
+- Python 3.9 or newer
+- A reachable PostgreSQL database matching `DATABASE_URL`
+- `cloudflared` only when using Cloudflare (`brew install cloudflared`)
+- `ngrok` plus an account authtoken only when using ngrok
+
+Then start the complete local stack from the repository root:
+
+```bash
+OPENAI_API_KEY="sk-..." ./dev.sh
+```
+
+Alternatively, copy `.env.example` to the ignored `.env` file and add the key
+once. After that, the command is simply:
+
+```bash
+./dev.sh
+```
+
+The default is provider `auto`. The bootstrap prepares the backend once, tries
+each exposure provider in order, and writes the chosen generic backend URL to
+the ignored `app-ios/Development.xcconfig` only after validation passes. The
+iOS networking layer receives one URL and has no Cloudflare, ngrok, or LAN
+branching.
+
+### Development provider architecture
+
+Provider implementations live in `scripts/providers/` behind the lifecycle in
+`scripts/provider-runner.sh`:
+
+- `LANProvider` publishes `http://<mac-private-ip>:8010`. It is preferred for a
+  physical iPhone on the same Wi-Fi because it needs no external tunnel.
+- `CloudflareProvider` starts a Quick Tunnel, discovers its generated URL from
+  the local management API/logs, verifies the connector and both system and
+  public DNS, then checks the public endpoints.
+- `NgrokProvider` starts `ngrok http`, discovers its HTTPS URL from the local
+  agent API, verifies DNS, and checks the public endpoints. Configure ngrok once
+  with `ngrok config add-authtoken <token>` or set `NGROK_AUTHTOKEN` in `.env`.
+- `ProductionProvider` validates the existing production URL (default
+  `https://api.geolens.ai`) without starting FastAPI or a tunnel. It changes only
+  the generated development override; Release URL selection and the app's
+  production fallback remain unchanged.
+
+Every module publishes a backend URL, health URL, docs URL, validation result,
+DNS status, and human-readable failure reason. It also owns its process, URL
+discovery, validation, diagnostics, logs, and cleanup. Adding another provider
+requires one new `scripts/providers/<name>.sh` module implementing the shared
+contract; auto-enabled modules are discovered and ordered by their declared
+priority.
+
+Choose a provider explicitly:
+
+```bash
+./dev.sh --provider lan
+./dev.sh --provider cloudflare
+./dev.sh --provider ngrok
+./dev.sh --provider production
+./dev.sh --provider auto
+```
+
+Auto mode follows `LAN -> Cloudflare -> ngrok`. LAN is eligible when the Mac has
+an active private IPv4 address; for a strict same-network check, set
+`GEOLENS_IPHONE_IP` to the phone's private address. Set `GEOLENS_DISABLE_LAN=1`
+when the phone is not on the Mac's Wi-Fi. A Cloudflare DNS/VPN/filter failure is
+reported with the system and `1.1.1.1` results before auto mode continues to
+ngrok. Without `GEOLENS_IPHONE_IP`, LAN eligibility and validation are performed
+from the Mac and assume the iPhone shares that network; the script cannot probe
+inbound reachability from the phone itself.
+
+Before any development provider can pass, local `/health` and `/docs` must pass.
+The selected provider's `/health` must return the GeoLens service identity and
+its `/docs` must return HTTP 200. The exact backend/provider commands and curl
+checks are printed. When validation fails, the backend and any started provider
+process remain available for inspection; cleanup is intentionally only through
+`./dev.sh stop`. A failed attempt never overwrites the last working iOS URL.
+
+Useful commands:
+
+```bash
+./dev.sh doctor                   # diagnose the active provider and fallback path
+./dev.sh doctor --provider ngrok  # inspect one provider's recorded state
+./dev.sh test                     # test the selected API and database read
+./dev.sh logs                     # show backend and every provider log
+./dev.sh restart --provider auto  # explicit cleanup followed by a fresh start
+./dev.sh stop                     # stop all managed provider/backend processes
+```
+
+`doctor` reports the provider, backend process and localhost checks, provider
+health/docs results, DNS when relevant, the exact command, the full fallback
+path, the generated iOS URL, and a final PASS/FAIL conclusion. Runtime state is
+stored under ignored `.dev/`; credentials are never printed or copied to iOS.
+
+### Expected successful output
+
+The address varies, but a typical same-network run ends like this:
+
+```text
+[INFO] Exact backend command: ... uvicorn ... --host 0.0.0.0 --port 8010 ...
+[PASS] Local backend /health and /docs passed (...)
+Provider attempt: lan
+[INFO] [lan] Exact provider command: no additional process; backend listens on 0.0.0.0:8010
+[PASS] [lan] Validation passed.
+[PASS] Development.xcconfig now points to http://192.168.1.20:8010.
+GeoLens AI development exposure is ready.
+  Provider:  lan (LANProvider)
+  Backend:   http://192.168.1.20:8010
+  Validation: PASS
+```
 
 ## Project Structure
 
@@ -30,7 +147,7 @@ V2 product docs:
 │   ├── API_CONTRACT.md      # Backend API contract summary
 │   ├── Dockerfile
 │   └── pyproject.toml
-├── app-ios/                 # SwiftUI iOS app scaffold
+├── app-ios/                 # SwiftUI iOS development MVP
 │   ├── GeoLensAI.xcodeproj
 │   ├── GeoLensAI/
 │   │   ├── Components/
@@ -41,9 +158,12 @@ V2 product docs:
 │   │   ├── Repositories/
 │   │   └── Screens/
 │   └── README.md
-├── docs/                    # Product direction, IA, and user-flow documents
-├── Geo Lens Ai Prd V0 1.docx
-├── Geo Lens Ai Db Schema And Wireframe V0 1.docx
+├── scripts/                 # Provider runner, provider modules, tunnel helpers
+├── tests/                   # Provider and tunnel shell unit tests
+├── docs/                    # Current product, architecture, flow, and status docs
+├── dev.sh                   # Provider-neutral development bootstrap
+├── Geo Lens Ai Prd V0 1.docx                 # Historical v0.1 source artifact
+├── Geo Lens Ai Db Schema And Wireframe V0 1.docx # Historical v0.1 source artifact
 ├── CHANGELOG.md
 └── README.md
 ```
@@ -63,7 +183,10 @@ See `CONTRIBUTING.md` for the branch, commit, test, and release procedure, and
 The backend is a FastAPI application using SQLAlchemy, Pydantic, Alembic, and
 PostgreSQL for runtime persistence.
 
-### Local Setup
+### Manual Backend-only Setup
+
+The repository-level `./dev.sh` workflow above is the normal setup. Use these
+commands only when working on the backend without the iOS/tunnel stack.
 
 ```bash
 cd backend
@@ -206,56 +329,20 @@ Backend URL selection is centralized in
 `app-ios/GeoLensAI/Config/AppConfiguration.swift` through `BackendEnvironment`:
 
 - `simulator`: defaults to `http://127.0.0.1:8010`.
-- `developmentTunnel`: physical iPhone Debug builds require `GEOLENS_BACKEND_URL`.
+- `development`: physical iPhone Debug builds require `GEOLENS_BACKEND_URL`.
+  Private RFC1918 HTTP is accepted for LAN development; other development
+  hosts must use HTTPS.
 - `production`: Release builds use `GEOLENS_BACKEND_URL` when set, otherwise `https://api.geolens.ai`.
 
-Recommended physical iPhone workflow:
+For physical-iPhone development, run `./dev.sh` from the repository root. It
+generates `app-ios/Development.xcconfig` with the validated provider URL.
+The shared Xcode scheme intentionally does not define `GEOLENS_BACKEND_URL`,
+because a scheme value would override the generated xcconfig and become stale.
 
-1. Run the backend on loopback:
-
-```bash
-cd backend
-source .venv/bin/activate
-uvicorn app.main:app --host 127.0.0.1 --port 8010 --reload
-```
-
-2. Run an HTTPS tunnel to the backend. Example Cloudflare Tunnel command, once
-   `cloudflared` is available locally:
-
-```bash
-cloudflared tunnel --url http://127.0.0.1:8010
-```
-
-3. Copy the generated HTTPS URL, then set one configuration value in
-   `app-ios/Development.xcconfig`:
-
-```text
-GEOLENS_BACKEND_URL = https:/$()/xxxxx.trycloudflare.com
-```
-
-For an Xcode scheme environment variable, use the unescaped form:
-
-```text
-GEOLENS_BACKEND_URL=https://xxxxx.trycloudflare.com
-```
-
-To point at production, use the same key:
-
-```text
-GEOLENS_BACKEND_URL=https://api.geolens.ai
-```
-
-4. Launch Xcode, run the app on iPhone, capture a photo, and choose Analyze.
-
-Changing tunnel URLs requires changing only `GEOLENS_BACKEND_URL`; no source
-code edits or LAN IP updates are needed. Physical iPhone Debug builds reject
-localhost and plain HTTP, while the simulator may use the localhost default.
-
-Create the ignored local config from the example if needed:
-
-```bash
-cp app-ios/Development.xcconfig.example app-ios/Development.xcconfig
-```
+Run `./dev.sh doctor` whenever Xcode appears to use the wrong backend. It shows
+the active provider URL, xcconfig value, endpoint results, fallback path, and
+any mismatch. Physical iPhone Debug builds reject localhost and non-private
+plain HTTP; production keeps the existing `https://api.geolens.ai` fallback.
 
 ## Tests
 
@@ -266,6 +353,15 @@ do not require a running PostgreSQL server.
 cd backend
 source .venv/bin/activate
 pytest
+```
+
+The provider and tunnel helpers have standalone shell unit suites (no live
+tunnel is required):
+
+```bash
+bash tests/test_tunnel_url.sh
+bash tests/test_tunnel_validation.sh
+bash tests/test_providers.sh
 ```
 
 Optional iOS build check:
@@ -322,8 +418,12 @@ http://127.0.0.1:8010/openapi.json
 - Samples list
 - Sample Detail with local or backend-persisted observation summary and JSON export
 - AI decision review flow
-- Report Preview read-only flow
-- Settings
+- Structured AI Reports dashboard for the active session and repository-backed
+  saved samples
+- Detailed report sections for observations, candidate minerals, interpretation,
+  economic-potential screening, next steps, analytical methods, confidence,
+  evidence, limitations, and capture context
+- Settings display scaffold
 - JSON and multipart API client support
 - DTOs aligned with backend contract
 - MockRepository / RemoteRepository abstraction
@@ -333,7 +433,17 @@ http://127.0.0.1:8010/openapi.json
 - No authentication or user session flow yet.
 - Save uses a short multi-request workflow; if an attachment write fails, the client attempts to remove the newly created sample.
 - AI output is field decision support, not a final assay or mineral classification.
-- Report PDF generation is a metadata/stub flow, not a full layout engine.
+- Structured iOS AI reports are derived presentation models. They are not yet
+  persisted as backend `Report` records and do not generate or export PDFs.
+- Backend report creation stores metadata and a stub URL; it is not a PDF layout
+  engine.
 - Lab Result and Feedback iOS detail flows are not fully connected yet.
+- Settings values are display-only; user-editable persisted field defaults are
+  not implemented.
+- Shell tests cover provider parsers, helpers, priorities, and RFC1918
+  classification, but live tunnel availability and iPhone-to-Mac reachability
+  remain environment-dependent checks.
+- There is no iOS unit/UI test target; validation currently uses an Xcode
+  Simulator compile.
 - No production deployment configuration is included yet.
 - No CI pipeline or enforced GitHub branch protection is included yet.

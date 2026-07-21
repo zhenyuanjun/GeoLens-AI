@@ -17,7 +17,7 @@ enum AppAIAnalyzerMode {
 
 enum BackendEnvironment: String {
     case simulator
-    case developmentTunnel
+    case development
     case production
 
     static var current: BackendEnvironment {
@@ -25,7 +25,7 @@ enum BackendEnvironment: String {
         #if targetEnvironment(simulator)
         return .simulator
         #else
-        return .developmentTunnel
+        return .development
         #endif
         #else
         return .production
@@ -36,7 +36,7 @@ enum BackendEnvironment: String {
         switch self {
         case .simulator:
             return URL(string: "http://127.0.0.1:8010")!
-        case .developmentTunnel:
+        case .development:
             return nil
         case .production:
             return URL(string: "https://api.geolens.ai")!
@@ -48,7 +48,7 @@ enum BackendEnvironment: String {
     }
 
     var allowsPlainHTTP: Bool {
-        self == .simulator
+        self != .production
     }
 }
 
@@ -171,8 +171,8 @@ private struct BackendEndpoint {
         fatalError(
             """
             [GeoLensAI] Missing backend URL for \(environment.rawValue).
-            Set \(backendURLKey) to an HTTPS backend URL in app-ios/Development.xcconfig or the GeoLensAI scheme Run environment.
-            Example: \(backendURLKey)=https://xxxxx.trycloudflare.com
+            Set \(backendURLKey) to the URL generated in app-ios/Development.xcconfig.
+            Example: \(backendURLKey)=https://development-backend.example
             """
         )
     }
@@ -234,19 +234,20 @@ private struct BackendEndpoint {
             fatalError(
                 """
                 [GeoLensAI] \(backendURLKey) cannot use localhost or 127.0.0.1 for \(environment.rawValue).
-                Use an HTTPS development tunnel URL such as https://xxxxx.trycloudflare.com.
+                Use a private LAN URL or an HTTPS development endpoint.
                 Current value: \(rawValue)
                 """
             )
         }
 
         let scheme = url.scheme?.lowercased()
-        if scheme == "http" && (!environment.allowsPlainHTTP || !isLocalhost(url)) {
+        if scheme == "http"
+            && (!environment.allowsPlainHTTP || (!isLocalhost(url) && !isPrivateLANAddress(url))) {
             fatalError(
                 """
                 [GeoLensAI] \(backendURLKey) must use HTTPS for \(environment.rawValue).
-                Plain HTTP is only allowed for simulator localhost.
-                Use a development tunnel URL such as https://xxxxx.trycloudflare.com or a production URL such as https://api.geolens.ai.
+                Plain HTTP is allowed only for simulator localhost or a private LAN address in development.
+                Use a private LAN URL, an HTTPS development endpoint, or a production URL such as https://api.geolens.ai.
                 Current value: \(rawValue)
                 """
             )
@@ -259,6 +260,22 @@ private struct BackendEndpoint {
         }
 
         return host == "localhost" || host == "127.0.0.1" || host == "::1"
+    }
+
+    private static func isPrivateLANAddress(_ url: URL) -> Bool {
+        guard let host = url.host else {
+            return false
+        }
+
+        let octets = host.split(separator: ".").compactMap { Int($0) }
+        guard octets.count == 4,
+              octets.allSatisfy({ (0...255).contains($0) }) else {
+            return false
+        }
+
+        return octets[0] == 10
+            || (octets[0] == 172 && (16...31).contains(octets[1]))
+            || (octets[0] == 192 && octets[1] == 168)
     }
 }
 

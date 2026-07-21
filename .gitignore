@@ -22,6 +22,7 @@ dist/
 !.env.example
 
 # Databases and local runtime files
+.dev/
 *.db
 *.sqlite
 *.sqlite3

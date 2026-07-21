@@ -5,6 +5,44 @@ All notable changes to GeoLens AI are documented here. The project follows
 
 ## [Unreleased]
 
+### Added
+
+- Provider-neutral development bootstrap with `LANProvider`,
+  `CloudflareProvider`, `NgrokProvider`, and `ProductionProvider` modules.
+- Automatic LAN -> Cloudflare -> ngrok fallback, provider lifecycle runner,
+  shared validation utilities, per-provider runtime state, logs, exact command
+  reporting, and explicit cleanup through `./dev.sh stop`.
+- Provider-aware `doctor`, connectivity testing, health/docs/DNS diagnostics,
+  fallback reasons, and safe `Development.xcconfig` generation after validation.
+- Shell unit suites for tunnel URL extraction, DNS/curl error classification,
+  provider metadata, and private RFC1918 ranges.
+- Structured iOS `AIReport` model, mapper, report dashboard, and detailed report
+  view for active analyses and repository-backed saved samples.
+
+### Changed
+
+- Physical-device Debug configuration accepts RFC1918 LAN HTTP endpoints while
+  keeping other development hosts on HTTPS and production on HTTPS.
+- The shared Xcode scheme no longer defines a backend URL override; generated
+  development configuration is the single local URL source.
+- Reports now load repository samples and their latest AI results instead of
+  showing only deterministic portfolio/export placeholders.
+- Documentation now distinguishes in-app structured reports from backend report
+  metadata and stub PDF URLs.
+
+### Fixed
+
+- Development no longer depends on Cloudflare Quick Tunnel or
+  `trycloudflare.com` DNS availability when LAN or ngrok is usable.
+- Failed provider validation preserves backend/provider processes and the last
+  validated iOS URL for diagnosis.
+
+### Unchanged
+
+- Backend API contracts and production URL fallback remain unchanged.
+- Development providers remain outside `APIClient`; iOS receives one configured
+  backend URL regardless of provider.
+
 ## [0.2.0-alpha.1] - 2026-07-10
 
 ### Added

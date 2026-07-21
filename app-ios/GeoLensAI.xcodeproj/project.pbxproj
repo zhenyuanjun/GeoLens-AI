@@ -56,6 +56,9 @@
 		A10000000000000000000047 /* FieldObservation.swift in Sources */ = {isa = PBXBuildFile; fileRef = A20000000000000000000048 /* FieldObservation.swift */; };
 		A10000000000000000000048 /* FieldObservationStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = A20000000000000000000049 /* FieldObservationStore.swift */; };
 		A10000000000000000000049 /* RemoteAIAnalyzer.swift in Sources */ = {isa = PBXBuildFile; fileRef = A20000000000000000000050 /* RemoteAIAnalyzer.swift */; };
+		A10000000000000000000050 /* AIReport.swift in Sources */ = {isa = PBXBuildFile; fileRef = A20000000000000000000053 /* AIReport.swift */; };
+		A10000000000000000000051 /* AIReportMapper.swift in Sources */ = {isa = PBXBuildFile; fileRef = A20000000000000000000054 /* AIReportMapper.swift */; };
+		A10000000000000000000052 /* AIReportView.swift in Sources */ = {isa = PBXBuildFile; fileRef = A20000000000000000000055 /* AIReportView.swift */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXFileReference section */
@@ -111,6 +114,9 @@
 		A20000000000000000000050 /* RemoteAIAnalyzer.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RemoteAIAnalyzer.swift; sourceTree = "<group>"; };
 		A20000000000000000000051 /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = Info.plist; sourceTree = "<group>"; };
 		A20000000000000000000052 /* GeoLensAI.xcconfig */ = {isa = PBXFileReference; lastKnownFileType = text.xcconfig; path = GeoLensAI.xcconfig; sourceTree = "<group>"; };
+		A20000000000000000000053 /* AIReport.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AIReport.swift; sourceTree = "<group>"; };
+		A20000000000000000000054 /* AIReportMapper.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AIReportMapper.swift; sourceTree = "<group>"; };
+		A20000000000000000000055 /* AIReportView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AIReportView.swift; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFrameworksBuildPhase section */
@@ -163,6 +169,7 @@
 			isa = PBXGroup;
 			children = (
 				A20000000000000000000003 /* MockData.swift */,
+				A20000000000000000000053 /* AIReport.swift */,
 				A20000000000000000000038 /* CapturedImage.swift */,
 				A20000000000000000000046 /* StoredCapturedImage.swift */,
 				A20000000000000000000048 /* FieldObservation.swift */,
@@ -249,6 +256,7 @@
 			isa = PBXGroup;
 			children = (
 				A20000000000000000000033 /* ReportsDashboardView.swift */,
+				A20000000000000000000055 /* AIReportView.swift */,
 				A20000000000000000000015 /* ReportPreviewView.swift */,
 				A20000000000000000000031 /* ReportPreviewViewModel.swift */,
 			);
@@ -306,6 +314,7 @@
 			children = (
 				A20000000000000000000047 /* ImageStorageService.swift */,
 				A20000000000000000000049 /* FieldObservationStore.swift */,
+				A20000000000000000000054 /* AIReportMapper.swift */,
 			);
 			path = Services;
 			sourceTree = "<group>";
@@ -427,6 +436,9 @@
 				A10000000000000000000047 /* FieldObservation.swift in Sources */,
 				A10000000000000000000048 /* FieldObservationStore.swift in Sources */,
 				A10000000000000000000049 /* RemoteAIAnalyzer.swift in Sources */,
+				A10000000000000000000050 /* AIReport.swift in Sources */,
+				A10000000000000000000051 /* AIReportMapper.swift in Sources */,
+				A10000000000000000000052 /* AIReportView.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};

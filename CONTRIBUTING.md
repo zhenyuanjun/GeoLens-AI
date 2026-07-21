@@ -40,6 +40,15 @@ independently.
 
 ## Checks
 
+Run the standalone development-tooling suites from the repository root:
+
+```bash
+bash -n dev.sh scripts/*.sh scripts/providers/*.sh tests/*.sh
+bash tests/test_tunnel_url.sh
+bash tests/test_tunnel_validation.sh
+bash tests/test_providers.sh
+```
+
 Run backend tests from the repository root:
 
 ```bash
@@ -61,6 +70,21 @@ xcodebuild \
 
 Also run `git diff --check` and confirm `git status --short` contains no local
 secrets, generated output, or unintended files before committing.
+
+For changes to provider startup or live networking, also run the relevant
+environment-dependent smoke checks:
+
+```bash
+./dev.sh --provider auto
+./dev.sh doctor
+./dev.sh test
+./dev.sh stop
+```
+
+Do not commit `.env`, `.dev/`, `app-ios/Development.xcconfig`, backend image
+data, AI debug traces, Xcode user state, or credentials. Provider failures are
+expected to preserve managed processes for inspection; use `./dev.sh stop`
+when the investigation is complete.
 
 ## Versions and Releases
 

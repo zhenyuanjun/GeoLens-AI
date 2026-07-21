@@ -175,6 +175,15 @@ struct AIResultView: View {
                 }
                 .buttonStyle(.plain)
             }
+
+            Divider()
+
+            Button {
+                navigation.selectedTab = .reports
+            } label: {
+                SecondaryActionLabel(title: "Open AI Report", systemImage: "doc.text.magnifyingglass")
+            }
+            .buttonStyle(.plain)
         }
     }
 
