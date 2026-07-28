@@ -7,7 +7,7 @@ final class AIResultViewModel: ObservableObject {
         case loading
         case loaded([AIResultDTO])
         case empty
-        case failed(String)
+        case failed(AppFailure)
     }
 
     @Published private(set) var state: State = .idle
@@ -34,8 +34,12 @@ final class AIResultViewModel: ObservableObject {
             let sortedResults = results.sorted(by: { $0.createdAt > $1.createdAt })
 
             state = sortedResults.isEmpty ? .empty : .loaded(sortedResults)
+        } catch is CancellationError {
+            state = .idle
         } catch {
-            state = .failed(error.localizedDescription)
+            state = .failed(
+                AppFailure.presenting(error, context: .analysis)
+            )
         }
     }
 }

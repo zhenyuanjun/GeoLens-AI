@@ -143,7 +143,7 @@ enum SaveSampleDraftSubmissionError: LocalizedError {
         case .invalidDraft:
             return "Fix the highlighted fields before saving."
         case .notReady:
-            return "Review the field record before keeping this sample."
+            return "Review the sample details before saving."
         case .missingProject:
             return "Select a project before saving."
         }
@@ -197,15 +197,15 @@ final class SaveSampleDraftStore: ObservableObject {
         var errors: [SaveSampleDraftField: String] = [:]
 
         if draft.projectID == nil {
-            errors[.project] = "Project is required before keeping this sample."
+            errors[.project] = "Select a project before saving this sample."
         }
 
         if draft.sampleNumber.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
-            errors[.sampleNumber] = "Sample number is required before saving a local draft."
+            errors[.sampleNumber] = "Enter a sample number before saving."
         }
 
         if draft.sampleType.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
-            errors[.sampleType] = "Sample type is required before saving a local draft."
+            errors[.sampleType] = "Select a sample type before saving."
         }
 
         validationErrors = errors
@@ -257,7 +257,7 @@ final class SaveSampleDraftStore: ObservableObject {
         }
 
         guard case .ready = status else {
-            status = .error("Review the field record before keeping this sample.")
+            status = .error("Review the sample details before saving.")
             throw SaveSampleDraftSubmissionError.notReady
         }
 
@@ -284,15 +284,15 @@ final class SaveSampleDraftStore: ObservableObject {
 
     func retryFromScanSession(_ scanSession: ScanSession?) {
         guard let scanSession else {
-            status = .error("No active scan session is available to reload.")
+            status = .error("The current photo is no longer available. Return to Scan and choose a photo.")
             return
         }
 
         seed(from: scanSession, force: true)
     }
 
-    func markSubmissionFailed(_ message: String) {
-        status = .error("Could not save sample: \(message)")
+    func markSubmissionFailed(_ failure: AppFailure) {
+        status = .error(failure.displayMessage)
     }
 
     func clearDraft() {

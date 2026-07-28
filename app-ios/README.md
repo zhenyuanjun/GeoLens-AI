@@ -38,17 +38,17 @@ Then:
 
 ## Main Navigation
 
-- Home: mission control, status, recent activity, and the next recommended action.
+- Home: a first-step explanation, current progress, recent activity, and the next recommended action.
 - Scan: the only camera, microscope/macro capture, Photos import, and photo-review workspace.
 - Analysis: the active scan session, pending analysis, analysis status, and decisions waiting for review.
 - Samples: repository-backed saved-sample search, filtering, and detail only.
 - Reports: the primary home for current and saved structured AI reports.
 
-Settings is a secondary utility screen reachable from Mission Control.
+Settings is a secondary reference screen reachable from Home.
 
 ## Current Screens
 
-- Home / Mission Control
+- Home
 - Scan workspace
 - Analysis Workbench
 - AI Result detail
@@ -65,6 +65,7 @@ Settings is a secondary utility screen reachable from Mission Control.
 - `Models/ScanSession.swift` owns transient scan session and local AI analysis state.
 - `Models/CaptureMetadata.swift` stores capture mode, timestamp, device model, orientation, and optional magnification for microscope readiness.
 - `Models/StoredCapturedImage.swift` stores the durable local image reference and capture metadata.
+- `Models/RepresentativeImage.swift` projects the existing first sample photo or active stored capture as a cover without copying image data.
 - `Models/CapturedImage.swift` distinguishes camera captures from `photoLibrary` imports before storage.
 - `Models/FieldObservation.swift` stores human and AI observable field features without rock or mineral classification.
 - `Models/AIAnalysis.swift` defines the local AI decision result shape.
@@ -176,10 +177,12 @@ or ignored `.env` file and are never copied into the iOS app.
 - Photo Review supports pinch zoom, double-tap zoom, and pan before analysis.
 - Captured photos create a local `CapturedImage`, persist as `StoredCapturedImage`, and are referenced by `ScanSession`; remote analyzer mode uploads the stored image file to the backend only.
 - Every captured photo creates a local `FieldObservation` linked by image ID. Human notes are editable before analysis and are not overwritten by mock AI updates.
-- Sample Detail shows the local observation when present and falls back to the backend-persisted observation for surface, texture, reflective particles, AI summary, and recommended action.
+- Samples and Reports load the first existing sample photo as a thumbnail, while Sample Detail and structured AI Report use it as a large visual anchor with a graceful no-image placeholder.
+- Sample Detail shows the local observation when present and falls back to the backend-persisted observation for visible surface, texture, grain, color, particle, vein, fracture, and crystal-boundary fields.
+- Structured AI reports follow a first-reader hierarchy: Quick Summary, What the Photo Shows, Possible Interpretation, What to Do Next, How AI Reached This, and Evidence and Limits.
 - Observation export is local JSON containing `FieldObservation`, `CaptureMetadata`, and a `StoredCapturedImage` reference only.
-- Settings is currently a display scaffold; its field defaults and export rows
-  are not editable or persisted.
+- Field Setup displays the current photo and measurement defaults as a read-only
+  reference.
 - No login, direct iOS API key, direct external AI API call, or model training is included. OpenAI credentials stay on the backend.
 - No iOS unit or UI test target is present; the current iOS validation is a
   Simulator compile check.

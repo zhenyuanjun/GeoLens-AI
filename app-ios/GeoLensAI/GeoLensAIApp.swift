@@ -8,7 +8,6 @@ struct GeoLensAIApp: App {
         print("[GeoLensAI] Backend URL: \(configuration.backendBaseURL.absoluteString) (\(configuration.backendEnvironment.rawValue), \(configuration.backendURLSource))")
         #endif
     }
-
     var body: some Scene {
         WindowGroup {
             AppRootView()

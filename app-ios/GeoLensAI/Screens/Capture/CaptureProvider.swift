@@ -96,7 +96,7 @@ final class MockCaptureProvider: CaptureProvider {
             veinPath.lineCapStyle = .round
             veinPath.stroke()
 
-            let label = "Simulator Capture"
+            let label = "Sample Photo"
             let attributes: [NSAttributedString.Key: Any] = [
                 .font: UIFont.systemFont(ofSize: 54, weight: .semibold),
                 .foregroundColor: UIColor.white.withAlphaComponent(0.88)
@@ -111,7 +111,7 @@ final class MockCaptureProvider: CaptureProvider {
         return CapturedImage(
             imageData: data,
             imageUTType: "public.jpeg",
-            source: "Simulator camera",
+            source: "Sample photo",
             pixelWidth: Int(size.width),
             pixelHeight: Int(size.height)
         )
@@ -189,7 +189,7 @@ final class AVCaptureProvider: NSObject, CaptureProvider, AVCapturePhotoCaptureD
         let capturedImage = CapturedImage(
             imageData: data,
             imageUTType: "public.jpeg",
-            source: "AVFoundation camera",
+            source: "iPhone camera",
             pixelWidth: Int(dimensions.width),
             pixelHeight: Int(dimensions.height)
         )

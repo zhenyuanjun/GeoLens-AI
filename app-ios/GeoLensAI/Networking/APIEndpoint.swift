@@ -97,4 +97,15 @@ enum APIEndpoint {
             return []
         }
     }
+
+    var timeoutInterval: TimeInterval {
+        switch self {
+        case .analyzeSample, .analyzeFieldObservation:
+            return 60
+        case .uploadSamplePhoto:
+            return 30
+        default:
+            return 20
+        }
+    }
 }

@@ -19,6 +19,7 @@ protocol GeoLensRepository {
     func createSample(_ request: SampleCreateRequestDTO) async throws -> SampleDTO
     func saveSample(_ request: SamplePersistenceRequest) async throws -> SamplePersistenceResult
     func getSample(sampleID: UUID) async throws -> SampleDTO
+    func deleteSample(id: UUID) async throws
     func samplePhotos(sampleID: UUID) async throws -> [SamplePhotoDTO]
     func listAIResults(sampleID: UUID) async throws -> [AIResultDTO]
     func listReports(sampleID: UUID) async throws -> [ReportDTO]

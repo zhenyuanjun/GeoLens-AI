@@ -109,7 +109,10 @@ def test_openai_responses_service_successful_response() -> None:
         assert request.headers["Authorization"] == "Bearer test-key"
         payload = json.loads(request.content)
         assert payload["model"] == "gpt-test"
+        assert payload["max_output_tokens"] == 2200
+        assert payload["reasoning"] == {"effort": "low"}
         assert payload["input"][0]["content"][1]["type"] == "input_image"
+        assert payload["text"]["verbosity"] == "low"
         assert payload["text"]["format"]["type"] == "json_schema"
 
         response_payload = _field_observation_payload()
@@ -139,6 +142,84 @@ def test_openai_responses_service_successful_response() -> None:
     assert observation.confidence == 0.77
     assert observation.should_keep_sample is True
     assert observation.dominant_colors == ["gray", "white"]
+
+
+def test_openai_responses_service_preserves_structured_geological_reasoning() -> None:
+    def handler(request: httpx.Request) -> httpx.Response:
+        request_payload = json.loads(request.content)
+        response_schema = request_payload["text"]["format"]["schema"]
+        assert {
+            "keyObservations",
+            "geologicalReasoning",
+            "aiInterpretation",
+            "supportingEvidence",
+            "limitations",
+            "alternativeHypotheses",
+            "confidenceBreakdown",
+            "recommendedNextSteps",
+        }.issubset(response_schema["required"])
+
+        response_payload = _field_observation_payload()
+        response_payload.update(
+            {
+                "reflectiveParticles": True,
+                "keyObservations": [
+                    "Brassy reflective grains are visible in a pale matrix.",
+                    "The texture suggests mineralization.",
+                ],
+                "geologicalReasoning": [
+                    "Metallic reflectance permits consideration of an opaque phase but is not diagnostic."
+                ],
+                "aiInterpretation": [
+                    "The reflective grains may represent a sulfide-bearing or oxide phase."
+                ],
+                "supportingEvidence": [
+                    "Localized metallic reflectance supports considering an opaque phase."
+                ],
+                "limitations": [
+                    "Lighting and the lack of a fresh surface limit comparison of luster and color."
+                ],
+                "alternativeHypotheses": [
+                    {
+                        "name": "Possible pyrite",
+                        "explanation": "Brassy reflectance could fit pyrite, but crystal form and streak are not established.",
+                    },
+                    {
+                        "name": "Possible magnetite",
+                        "explanation": "An opaque oxide could appear reflective under the current lighting.",
+                    },
+                ],
+                "confidenceBreakdown": {
+                    "observationConfidence": 0.8,
+                    "interpretationConfidence": 0.5,
+                    "mineralIdentificationConfidence": 0.2,
+                    "economicAssessmentConfidence": 0.1,
+                },
+                "recommendedNextSteps": [
+                    "Because metallic reflectance is visible, test magnetism and streak on a fresh surface."
+                ],
+                "aiSummary": "Brassy reflective grains are visible in a pale matrix; their identity remains tentative.",
+                "confidence": None,
+                "recommendedAction": "Follow up.",
+                "shouldKeepSample": True,
+            }
+        )
+        return httpx.Response(200, json={"output_text": json.dumps(response_payload)})
+
+    observation = asyncio.run(_run_service(handler))
+
+    assert observation.key_observations == ["Brassy reflective grains are visible in a pale matrix."]
+    assert observation.geological_reasoning
+    assert observation.ai_interpretation
+    assert observation.supporting_evidence
+    assert observation.limitations
+    assert [hypothesis.name for hypothesis in observation.alternative_hypotheses] == [
+        "Possible pyrite",
+        "Possible magnetite",
+    ]
+    assert observation.confidence_breakdown is not None
+    assert observation.confidence == pytest.approx(0.4)
+    assert observation.recommended_action == observation.recommended_next_steps[0]
 
 
 def test_openai_responses_service_malformed_response() -> None:
@@ -297,8 +378,8 @@ def test_openai_responses_service_writes_ai_debug_trace(tmp_path) -> None:
 
     trace = json.loads(debug_files[0].read_text(encoding="utf-8"))
     assert trace["model"] == "gpt-test"
-    assert trace["promptVersion"] == "geolens-observation-v2-2026-07-09"
-    assert "Observation first" in trace["prompt"]
+    assert trace["promptVersion"] == "geolens-reasoning-v1-2026-07-24"
+    assert "Required reasoning sequence:" in trace["prompt"]
     assert trace["imageMetadata"]["mediaType"] == "image/jpeg"
     assert trace["imageMetadata"]["byteCount"] == len(b"fake-image")
     assert trace["rawResponse"]["output_text"]
@@ -341,13 +422,27 @@ def test_openai_responses_service_writes_ai_debug_trace_for_api_error(tmp_path) 
     assert trace["error"] == "OpenAIResponsesAPIError: bad image"
 
 
-def test_openai_responses_service_timeout_retries_then_raises() -> None:
+def test_openai_responses_service_read_timeout_does_not_replay_generation() -> None:
     calls = 0
 
     def handler(request: httpx.Request) -> httpx.Response:
         nonlocal calls
         calls += 1
         raise httpx.ReadTimeout("timed out", request=request)
+
+    with pytest.raises(OpenAIResponsesTimeoutError):
+        asyncio.run(_run_service(handler, max_attempts=3))
+
+    assert calls == 1
+
+
+def test_openai_responses_service_connect_timeout_retries_then_raises() -> None:
+    calls = 0
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        nonlocal calls
+        calls += 1
+        raise httpx.ConnectTimeout("timed out", request=request)
 
     with pytest.raises(OpenAIResponsesTimeoutError):
         asyncio.run(_run_service(handler, max_attempts=3))

@@ -1,5 +1,6 @@
 from fastapi.testclient import TestClient
 
+from app.services.image_upload_validation import MAX_IMAGE_UPLOAD_BYTES
 from app.services.sample_image_storage import SampleImageStorage
 
 
@@ -94,7 +95,29 @@ def test_upload_rejects_non_image_content(client: TestClient, project_id: str) -
     )
 
     assert response.status_code == 415
-    assert response.json()["detail"] == "Uploaded file must be an image"
+    assert response.json()["detail"] == "Uploaded file must be JPEG, PNG, or HEIC"
+
+
+def test_upload_rejects_large_image(client: TestClient, project_id: str) -> None:
+    sample_id = _create_sample(client, project_id, sample_number="00129-TOO-LARGE")
+
+    response = client.post(
+        f"/samples/{sample_id}/photos/upload",
+        files={
+            "image": (
+                "capture.jpg",
+                b"x" * (MAX_IMAGE_UPLOAD_BYTES + 1),
+                "image/jpeg",
+            )
+        },
+        data={
+            "photo_type": "rock",
+            "captured_at": "2026-07-15T10:00:00Z",
+        },
+    )
+
+    assert response.status_code == 413
+    assert response.json()["detail"] == "Image must be 15 MB or smaller"
 
 
 def test_create_sample_photo_requires_existing_sample(client: TestClient) -> None:

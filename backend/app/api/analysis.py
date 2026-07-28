@@ -7,6 +7,11 @@ from pydantic import BaseModel, ValidationError
 
 from app.api.openapi_responses import OK_RESPONSE, VALIDATION_ERROR_RESPONSE, bad_request_response, domain_error_response
 from app.schemas.field_observation import CaptureMetadata, FieldObservation
+from app.services.image_upload_validation import (
+    ImageTooLargeError,
+    UnsupportedImageError,
+    validate_image_upload,
+)
 from app.services.openai_responses_service import (
     OpenAIResponsesAPIError,
     OpenAIResponsesConfigError,
@@ -24,7 +29,10 @@ def get_openai_responses_service() -> OpenAIResponsesService:
     try:
         return OpenAIResponsesService.from_environment()
     except OpenAIResponsesConfigError as exc:
-        raise HTTPException(status_code=status.HTTP_500_INTERNAL_SERVER_ERROR, detail=str(exc)) from exc
+        raise HTTPException(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            detail="Analysis service is temporarily unavailable. Try again later.",
+        ) from exc
 
 
 @router.post(
@@ -33,7 +41,8 @@ def get_openai_responses_service() -> OpenAIResponsesService:
     responses={
         **OK_RESPONSE,
         **bad_request_response("Image upload must not be empty"),
-        415: domain_error_response("Unsupported media type", ["Uploaded file must be an image"]),
+        413: domain_error_response("Image too large", ["Image must be 15 MB or smaller"]),
+        415: domain_error_response("Unsupported media type", ["Uploaded file must be JPEG, PNG, or HEIC"]),
         502: domain_error_response(
             "AI provider error",
             [
@@ -51,12 +60,22 @@ async def analyze_field_observation(
     capture_metadata: Optional[str] = Form(default=None),
     service: OpenAIResponsesService = Depends(get_openai_responses_service),
 ) -> FieldObservation:
-    if not image.content_type or not image.content_type.startswith("image/"):
-        raise HTTPException(status_code=status.HTTP_415_UNSUPPORTED_MEDIA_TYPE, detail="Uploaded file must be an image")
-
     image_bytes = await image.read()
     if not image_bytes:
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Image upload must not be empty")
+
+    try:
+        validate_image_upload(image_bytes, image.content_type)
+    except UnsupportedImageError as exc:
+        raise HTTPException(
+            status_code=status.HTTP_415_UNSUPPORTED_MEDIA_TYPE,
+            detail="Uploaded file must be JPEG, PNG, or HEIC",
+        ) from exc
+    except ImageTooLargeError as exc:
+        raise HTTPException(
+            status_code=status.HTTP_413_REQUEST_ENTITY_TOO_LARGE,
+            detail="Image must be 15 MB or smaller",
+        ) from exc
 
     parsed_observation = _parse_optional_form_json(field_observation, FieldObservation, "field_observation")
     parsed_metadata = _parse_optional_form_json(capture_metadata, CaptureMetadata, "capture_metadata")
@@ -77,14 +96,20 @@ async def analyze_field_observation(
             capture_metadata=parsed_metadata,
         )
     except OpenAIResponsesTimeoutError as exc:
-        raise HTTPException(status_code=status.HTTP_504_GATEWAY_TIMEOUT, detail=str(exc)) from exc
+        raise HTTPException(
+            status_code=status.HTTP_504_GATEWAY_TIMEOUT,
+            detail="Analysis took too long. Try again.",
+        ) from exc
     except OpenAIResponsesMalformedError as exc:
         raise HTTPException(
             status_code=status.HTTP_502_BAD_GATEWAY,
-            detail="OpenAI response could not be parsed as FieldObservation",
+            detail="Analysis returned an unreadable result. Try again.",
         ) from exc
     except OpenAIResponsesAPIError as exc:
-        raise HTTPException(status_code=status.HTTP_502_BAD_GATEWAY, detail=str(exc)) from exc
+        raise HTTPException(
+            status_code=status.HTTP_502_BAD_GATEWAY,
+            detail="Analysis service is temporarily unavailable. Try again later.",
+        ) from exc
 
 
 def _parse_optional_form_json(raw_value: Optional[str], model_cls: type[ModelT], field_name: str) -> Optional[ModelT]:

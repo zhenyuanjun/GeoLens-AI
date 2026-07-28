@@ -6,7 +6,7 @@ final class SaveSampleSubmissionViewModel: ObservableObject {
         case idle
         case submitting
         case succeeded(SamplePersistenceResult)
-        case failed(String)
+        case failed(AppFailure)
     }
 
     @Published private(set) var state: State = .idle
@@ -40,10 +40,10 @@ final class SaveSampleSubmissionViewModel: ObservableObject {
             state = .succeeded(result)
             debugSubmission("Repository save succeeded for sample \(result.sample.id.uuidString)")
         } catch {
-            let message = error.localizedDescription
-            draftStore.markSubmissionFailed(message)
-            state = .failed(message)
-            debugSubmission("Submission failed: \(message)")
+            let failure = AppFailure.presenting(error, context: .save)
+            draftStore.markSubmissionFailed(failure)
+            state = .failed(failure)
+            debugSubmission("Submission failed safely: \(failure.kind)")
         }
     }
 

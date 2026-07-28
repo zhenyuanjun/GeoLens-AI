@@ -59,6 +59,11 @@
 		A10000000000000000000050 /* AIReport.swift in Sources */ = {isa = PBXBuildFile; fileRef = A20000000000000000000053 /* AIReport.swift */; };
 		A10000000000000000000051 /* AIReportMapper.swift in Sources */ = {isa = PBXBuildFile; fileRef = A20000000000000000000054 /* AIReportMapper.swift */; };
 		A10000000000000000000052 /* AIReportView.swift in Sources */ = {isa = PBXBuildFile; fileRef = A20000000000000000000055 /* AIReportView.swift */; };
+		A10000000000000000000053 /* RepresentativeImage.swift in Sources */ = {isa = PBXBuildFile; fileRef = A20000000000000000000056 /* RepresentativeImage.swift */; };
+		A10000000000000000000054 /* RepresentativeImageView.swift in Sources */ = {isa = PBXBuildFile; fileRef = A20000000000000000000057 /* RepresentativeImageView.swift */; };
+		A10000000000000000000055 /* FailurePresentation.swift in Sources */ = {isa = PBXBuildFile; fileRef = A20000000000000000000058 /* FailurePresentation.swift */; };
+		A10000000000000000000056 /* AsyncTimeout.swift in Sources */ = {isa = PBXBuildFile; fileRef = A20000000000000000000059 /* AsyncTimeout.swift */; };
+		A10000000000000000000057 /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = A20000000000000000000060 /* Assets.xcassets */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXFileReference section */
@@ -117,6 +122,11 @@
 		A20000000000000000000053 /* AIReport.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AIReport.swift; sourceTree = "<group>"; };
 		A20000000000000000000054 /* AIReportMapper.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AIReportMapper.swift; sourceTree = "<group>"; };
 		A20000000000000000000055 /* AIReportView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AIReportView.swift; sourceTree = "<group>"; };
+		A20000000000000000000056 /* RepresentativeImage.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RepresentativeImage.swift; sourceTree = "<group>"; };
+		A20000000000000000000057 /* RepresentativeImageView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RepresentativeImageView.swift; sourceTree = "<group>"; };
+		A20000000000000000000058 /* FailurePresentation.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FailurePresentation.swift; sourceTree = "<group>"; };
+		A20000000000000000000059 /* AsyncTimeout.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AsyncTimeout.swift; sourceTree = "<group>"; };
+		A20000000000000000000060 /* Assets.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = Assets.xcassets; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFrameworksBuildPhase section */
@@ -152,6 +162,7 @@
 			children = (
 				A20000000000000000000001 /* GeoLensAIApp.swift */,
 				A20000000000000000000002 /* AppRootView.swift */,
+				A20000000000000000000060 /* Assets.xcassets */,
 				A20000000000000000000051 /* Info.plist */,
 				A40000000000000000000013 /* Config */,
 				A40000000000000000000014 /* DTOs */,
@@ -169,6 +180,7 @@
 			isa = PBXGroup;
 			children = (
 				A20000000000000000000003 /* MockData.swift */,
+				A20000000000000000000056 /* RepresentativeImage.swift */,
 				A20000000000000000000053 /* AIReport.swift */,
 				A20000000000000000000038 /* CapturedImage.swift */,
 				A20000000000000000000046 /* StoredCapturedImage.swift */,
@@ -185,6 +197,7 @@
 			isa = PBXGroup;
 			children = (
 				A20000000000000000000004 /* PageHeader.swift */,
+				A20000000000000000000057 /* RepresentativeImageView.swift */,
 				A20000000000000000000005 /* PrimaryButton.swift */,
 				A20000000000000000000006 /* EmptyState.swift */,
 				A20000000000000000000007 /* SampleCard.swift */,
@@ -290,6 +303,8 @@
 		A40000000000000000000015 /* Networking */ = {
 			isa = PBXGroup;
 			children = (
+				A20000000000000000000058 /* FailurePresentation.swift */,
+				A20000000000000000000059 /* AsyncTimeout.swift */,
 				A20000000000000000000020 /* JSONValue.swift */,
 				A20000000000000000000021 /* JSONCoding.swift */,
 				A20000000000000000000022 /* APIError.swift */,
@@ -377,6 +392,7 @@
 			isa = PBXResourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
+				A10000000000000000000057 /* Assets.xcassets in Resources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -439,6 +455,10 @@
 				A10000000000000000000050 /* AIReport.swift in Sources */,
 				A10000000000000000000051 /* AIReportMapper.swift in Sources */,
 				A10000000000000000000052 /* AIReportView.swift in Sources */,
+				A10000000000000000000053 /* RepresentativeImage.swift in Sources */,
+				A10000000000000000000054 /* RepresentativeImageView.swift in Sources */,
+				A10000000000000000000055 /* FailurePresentation.swift in Sources */,
+				A10000000000000000000056 /* AsyncTimeout.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -564,6 +584,7 @@
 			isa = XCBuildConfiguration;
 			baseConfigurationReference = A20000000000000000000052 /* GeoLensAI.xcconfig */;
 			buildSettings = {
+				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
 				ASSETCATALOG_COMPILER_GENERATE_SWIFT_ASSET_SYMBOL_EXTENSIONS = YES;
 				CODE_SIGN_STYLE = Automatic;
 				CURRENT_PROJECT_VERSION = 2;
@@ -574,7 +595,7 @@
 				INFOPLIST_FILE = GeoLensAI/Info.plist;
 				INFOPLIST_KEY_CFBundleDisplayName = "GeoLens AI";
 				INFOPLIST_KEY_LSApplicationCategoryType = "public.app-category.productivity";
-				INFOPLIST_KEY_NSCameraUsageDescription = "Capture rock and microscope photos for local scan sessions.";
+				INFOPLIST_KEY_NSCameraUsageDescription = "GeoLens AI uses the camera to photograph rock samples for analysis.";
 				INFOPLIST_KEY_UIApplicationSceneManifest_Generation = YES;
 				INFOPLIST_KEY_UIApplicationSupportsIndirectInputEvents = YES;
 				INFOPLIST_KEY_UILaunchScreen_Generation = YES;
@@ -596,6 +617,7 @@
 		A70000000000000000000004 /* Release */ = {
 			isa = XCBuildConfiguration;
 			buildSettings = {
+				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
 				ASSETCATALOG_COMPILER_GENERATE_SWIFT_ASSET_SYMBOL_EXTENSIONS = YES;
 				CODE_SIGN_STYLE = Automatic;
 				CURRENT_PROJECT_VERSION = 2;
@@ -606,7 +628,7 @@
 				INFOPLIST_FILE = GeoLensAI/Info.plist;
 				INFOPLIST_KEY_CFBundleDisplayName = "GeoLens AI";
 				INFOPLIST_KEY_LSApplicationCategoryType = "public.app-category.productivity";
-				INFOPLIST_KEY_NSCameraUsageDescription = "Capture rock and microscope photos for local scan sessions.";
+				INFOPLIST_KEY_NSCameraUsageDescription = "GeoLens AI uses the camera to photograph rock samples for analysis.";
 				INFOPLIST_KEY_UIApplicationSceneManifest_Generation = YES;
 				INFOPLIST_KEY_UIApplicationSupportsIndirectInputEvents = YES;
 				INFOPLIST_KEY_UILaunchScreen_Generation = YES;

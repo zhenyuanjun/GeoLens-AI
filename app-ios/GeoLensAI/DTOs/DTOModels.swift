@@ -174,7 +174,7 @@ struct AIResultCreateRequestDTO: Codable, Equatable {
         analysis: AIAnalysisResult,
         fieldObservation: FieldObservation?,
         modelName: String = "openai-responses",
-        modelVersion: String = "geolens-observation-v2-2026-07-09"
+        modelVersion: String = "geolens-reasoning-v1-2026-07-24"
     ) {
         self.modelName = modelName
         self.modelVersion = modelVersion

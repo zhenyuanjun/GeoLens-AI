@@ -18,14 +18,129 @@ lan_ipv4_is_private() {
     esac
 }
 
+lan_collect_ipv4_candidates() {
+    ifconfig 2>/dev/null | awk '
+        function emit_interface(    count, i, address_values) {
+            if (interface == "" || addresses == "") return
+            count = split(addresses, address_values, " ")
+            for (i = 1; i <= count; i++) {
+                if (address_values[i] != "" && address_values[i] != "127.0.0.1") {
+                    print interface "\t" address_values[i] "\t" (status == "" ? "unknown" : status) "\t" flags
+                }
+            }
+        }
+        /^[[:alnum:]][[:alnum:]_.-]*:/ {
+            emit_interface()
+            interface = $1
+            sub(/:$/, "", interface)
+            flags = $0
+            status = ""
+            addresses = ""
+            next
+        }
+        $1 == "status:" {
+            status = $2
+            next
+        }
+        $1 == "inet" {
+            if ($2 != "127.0.0.1") {
+                if (addresses != "") addresses = addresses " "
+                addresses = addresses $2
+            }
+            next
+        }
+        END {
+            emit_interface()
+        }
+    '
+}
+
+lan_candidate_is_active() {
+    local status="$1"
+    local flags="$2"
+    if [[ "$status" != "unknown" ]]; then
+        [[ "$status" == "active" ]]
+        return
+    fi
+    [[ "$flags" == *UP* && "$flags" == *RUNNING* ]]
+}
+
+lan_interface_priority() {
+    case "$1" in
+        en0) printf '10' ;;
+        en1) printf '20' ;;
+        en[2-9]|en[1-9][0-9]) printf '30' ;;
+        bridge*) printf '40' ;;
+        *) printf '90' ;;
+    esac
+}
+
+lan_active_interface_summary() {
+    ifconfig 2>/dev/null | awk '
+        /^[[:alnum:]][[:alnum:]_.-]*:/ {
+            interface = $1
+            sub(/:$/, "", interface)
+            flags = $0
+            status = ""
+            ipv4 = ""
+            next
+        }
+        $1 == "inet" && $2 != "127.0.0.1" {
+            if (ipv4 != "") ipv4 = ipv4 ","
+            ipv4 = ipv4 $2
+            next
+        }
+        $1 == "status:" {
+            status = $2
+            if (status == "active" || flags ~ /<[^>]*UP[^>]*RUNNING[^>]*>/) {
+                print interface "(status=" status ", ipv4=" (ipv4 == "" ? "none" : ipv4) ")"
+            }
+        }
+    '
+}
+
+lan_record_diagnostics() {
+    local reason="$1"
+    local active_interfaces=""
+    local candidates=""
+
+    active_interfaces="$(lan_active_interface_summary | awk 'BEGIN { sep="" } { printf "%s%s", sep, $0; sep="; " } END { print "" }' || true)"
+    candidates="$(lan_collect_ipv4_candidates | awk -F '\t' '
+        {
+            label = $1 "=" $2
+            if ($3 != "") label = label " status=" $3
+            if ($4 ~ /<[^>]*UP[^>]*RUNNING[^>]*>/) label = label " flags=UP,RUNNING"
+            if (result != "") result = result "; "
+            result = result label
+        }
+        END { print result }
+    ')"
+
+    provider_set_field lan-active-interfaces "${active_interfaces:-<none>}"
+    provider_set_field lan-candidate-ips "${candidates:-<none>}"
+    provider_set_field lan-selection-reason "$reason"
+}
+
+lan_print_diagnostics() {
+    provider_warn "Active network interfaces: $(provider_get_field lan-active-interfaces)"
+    provider_warn "Detected candidate IPv4 addresses: $(provider_get_field lan-candidate-ips)"
+    provider_warn "LAN selection reason: $(provider_get_field lan-selection-reason)"
+}
+
 lan_detect_address() {
     local configured="${GEOLENS_LAN_IP:-}"
     local interface="${GEOLENS_LAN_INTERFACE:-}"
     local route_output=""
     local candidate=""
-    local record=""
+    local candidates=""
+    local sorted_candidates=""
+    local reason=""
+    local selected_interface=""
+    local selected_address=""
 
     if [[ -n "$configured" ]]; then
+        provider_set_field lan-interface "GEOLENS_LAN_IP"
+        provider_set_field lan-selection-reason "GEOLENS_LAN_IP is set; automatic detection skipped."
         printf '%s\n' "$configured"
         return 0
     fi
@@ -38,34 +153,41 @@ lan_detect_address() {
         candidate="$(ipconfig getifaddr "$interface" 2>/dev/null || true)"
         if lan_ipv4_is_private "$candidate"; then
             provider_set_field lan-interface "$interface"
+            provider_set_field lan-selection-reason "Selected private IPv4 from preferred/default interface $interface."
             printf '%s\n' "$candidate"
             return 0
+        elif [[ -n "$candidate" ]]; then
+            reason="preferred/default interface $interface has non-RFC1918 IPv4 $candidate"
+        else
+            reason="preferred/default interface $interface has no IPv4 address"
         fi
     fi
 
-    while IFS=$'\t' read -r interface candidate; do
-        if lan_ipv4_is_private "$candidate"; then
-            provider_set_field lan-interface "$interface"
-            printf '%s\n' "$candidate"
-            return 0
-        fi
-    done <<EOF
-$(ifconfig 2>/dev/null | awk '
-    function emit() {
-        if (address != "" && status == "active") print interface "\t" address
-    }
-    /^[[:alnum:]][[:alnum:]_.-]*:/ {
-        emit()
-        interface = $1
-        sub(/:$/, "", interface)
-        address = ""
-        status = ""
-    }
-    $1 == "inet" && $2 != "127.0.0.1" { address = $2 }
-    $1 == "status:" { status = $2 }
-    END { emit() }
-')
-EOF
+    candidates="$(lan_collect_ipv4_candidates || true)"
+    sorted_candidates="$(printf '%s\n' "$candidates" | while IFS=$'\t' read -r interface candidate status flags; do
+        [[ -n "$interface" && -n "$candidate" ]] || continue
+        lan_ipv4_is_private "$candidate" || continue
+        lan_candidate_is_active "$status" "$flags" || continue
+        printf '%s\t%s\t%s\n' "$(lan_interface_priority "$interface")" "$interface" "$candidate"
+    done | sort -n -k1,1)"
+
+    if [[ -n "$sorted_candidates" ]]; then
+        selected_interface="$(printf '%s\n' "$sorted_candidates" | awk -F '\t' 'NR == 1 { print $2 }')"
+        selected_address="$(printf '%s\n' "$sorted_candidates" | awk -F '\t' 'NR == 1 { print $3 }')"
+        provider_set_field lan-interface "$selected_interface"
+        provider_set_field lan-selection-reason "Selected active RFC1918 IPv4 $selected_address on $selected_interface."
+        printf '%s\n' "$selected_address"
+        return 0
+    fi
+
+    if [[ -z "$candidates" ]]; then
+        reason="ifconfig did not report any non-loopback IPv4 addresses"
+    elif [[ -n "$reason" ]]; then
+        reason="$reason; no active RFC1918 IPv4 candidate was available on any interface"
+    else
+        reason="no active RFC1918 IPv4 candidate was available on any interface"
+    fi
+    lan_record_diagnostics "$reason"
     return 1
 }
 
@@ -116,6 +238,8 @@ provider_preflight() {
     fi
     lan_ip="$(lan_detect_address || true)"
     if [[ -z "$lan_ip" ]] || ! lan_ipv4_is_private "$lan_ip"; then
+        lan_record_diagnostics "$(provider_get_field lan-selection-reason)"
+        lan_print_diagnostics
         provider_fail "No active private LAN IPv4 address was found. Set GEOLENS_LAN_IP only when automatic interface detection is wrong."
         return 1
     fi

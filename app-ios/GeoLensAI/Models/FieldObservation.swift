@@ -1,6 +1,6 @@
 import Foundation
 
-struct FieldObservation: Codable, Identifiable, Equatable {
+struct FieldObservation: Codable, Identifiable, Equatable, Hashable {
     let observationID: UUID
     var sampleID: UUID?
     let imageID: UUID
@@ -21,6 +21,16 @@ struct FieldObservation: Codable, Identifiable, Equatable {
     var fracturesVisible: Bool?
     var veinsVisible: Bool?
     var crystalBoundariesVisible: Bool?
+
+    // Optional so reports saved before reasoning v1 continue to decode.
+    var keyObservations: [String]? = nil
+    var geologicalReasoning: [String]? = nil
+    var aiInterpretation: [String]? = nil
+    var supportingEvidence: [String]? = nil
+    var limitations: [String]? = nil
+    var alternativeHypotheses: [FieldAlternativeHypothesis]? = nil
+    var confidenceBreakdown: FieldConfidenceBreakdown? = nil
+    var recommendedNextSteps: [String]? = nil
 
     var humanNotes: String
     var aiSummary: String?
@@ -60,6 +70,14 @@ struct FieldObservation: Codable, Identifiable, Equatable {
             fracturesVisible: nil,
             veinsVisible: nil,
             crystalBoundariesVisible: nil,
+            keyObservations: [],
+            geologicalReasoning: [],
+            aiInterpretation: [],
+            supportingEvidence: [],
+            limitations: [],
+            alternativeHypotheses: [],
+            confidenceBreakdown: nil,
+            recommendedNextSteps: [],
             humanNotes: "",
             aiSummary: nil,
             confidence: nil,
@@ -94,6 +112,18 @@ struct FieldObservation: Codable, Identifiable, Equatable {
         observation.updatedAt = updatedAt
         return observation
     }
+}
+
+struct FieldAlternativeHypothesis: Codable, Equatable, Hashable {
+    let name: String
+    let explanation: String
+}
+
+struct FieldConfidenceBreakdown: Codable, Equatable, Hashable {
+    let observationConfidence: Double?
+    let interpretationConfidence: Double?
+    let mineralIdentificationConfidence: Double?
+    let economicAssessmentConfidence: Double?
 }
 
 struct StoredCapturedImageReference: Codable, Equatable {

@@ -12,6 +12,7 @@ final class MockRepository: GeoLensRepository {
     private var createdSamples: [SampleDTO] = []
     private var createdPhotos: [UUID: [SamplePhotoDTO]] = [:]
     private var createdAIResults: [UUID: [AIResultDTO]] = [:]
+    private var deletedSampleIDs: Set<UUID> = []
 
     func listProjects() async throws -> [ProjectDTO] {
         [
@@ -28,7 +29,8 @@ final class MockRepository: GeoLensRepository {
     }
 
     func listSamples(projectID: UUID?) async throws -> [SampleDTO] {
-        let samples = createdSamples + sampleDTOs()
+        let samples = (createdSamples + sampleDTOs())
+            .filter { !deletedSampleIDs.contains($0.id) }
         guard let projectID else {
             return samples
         }
@@ -99,6 +101,8 @@ final class MockRepository: GeoLensRepository {
     }
 
     func getSample(sampleID: UUID) async throws -> SampleDTO {
+        try ensureSampleWasNotDeleted(sampleID)
+
         if let sample = createdSamples.first(where: { $0.id == sampleID }) {
             return sample
         }
@@ -110,7 +114,23 @@ final class MockRepository: GeoLensRepository {
         return sampleDTOs()[0]
     }
 
+    func deleteSample(id: UUID) async throws {
+        let exists = createdSamples.contains { $0.id == id }
+            || sampleIDs.contains(id)
+
+        guard exists, !deletedSampleIDs.contains(id) else {
+            throw APIError.requestFailed(statusCode: 404, message: "Sample not found")
+        }
+
+        createdSamples.removeAll { $0.id == id }
+        createdPhotos.removeValue(forKey: id)
+        createdAIResults.removeValue(forKey: id)
+        deletedSampleIDs.insert(id)
+    }
+
     func samplePhotos(sampleID: UUID) async throws -> [SamplePhotoDTO] {
+        try ensureSampleWasNotDeleted(sampleID)
+
         if let photos = createdPhotos[sampleID] {
             return photos
         }
@@ -133,6 +153,8 @@ final class MockRepository: GeoLensRepository {
     }
 
     func listAIResults(sampleID: UUID) async throws -> [AIResultDTO] {
+        try ensureSampleWasNotDeleted(sampleID)
+
         if let results = createdAIResults[sampleID] {
             return results
         }
@@ -141,7 +163,9 @@ final class MockRepository: GeoLensRepository {
     }
 
     func listReports(sampleID: UUID) async throws -> [ReportDTO] {
-        [
+        try ensureSampleWasNotDeleted(sampleID)
+
+        return [
             ReportDTO(
                 id: UUID(uuidString: "eeeeeeee-eeee-eeee-eeee-eeeeeeeeee01")!,
                 sampleID: sampleID,
@@ -154,7 +178,9 @@ final class MockRepository: GeoLensRepository {
     }
 
     func labResults(sampleID: UUID) async throws -> [LabResultDTO] {
-        [
+        try ensureSampleWasNotDeleted(sampleID)
+
+        return [
             LabResultDTO(
                 id: UUID(uuidString: "ffffffff-ffff-ffff-ffff-ffffffffff01")!,
                 sampleID: sampleID,
@@ -174,7 +200,9 @@ final class MockRepository: GeoLensRepository {
     }
 
     func feedback(sampleID: UUID) async throws -> [FeedbackDTO] {
-        [
+        try ensureSampleWasNotDeleted(sampleID)
+
+        return [
             FeedbackDTO(
                 id: UUID(uuidString: "99999999-9999-9999-9999-999999999901")!,
                 sampleID: sampleID,
@@ -189,6 +217,8 @@ final class MockRepository: GeoLensRepository {
     }
 
     func analyzeSample(sampleID: UUID) async throws -> AIResultDTO {
+        try ensureSampleWasNotDeleted(sampleID)
+
         let sample = samplePreview(for: sampleID)
         return AIResultDTO(
             id: UUID(uuidString: "88888888-8888-8888-8888-888888888801")!,
@@ -218,6 +248,12 @@ final class MockRepository: GeoLensRepository {
             fieldObservation: nil,
             createdAt: timestamp
         )
+    }
+
+    private func ensureSampleWasNotDeleted(_ sampleID: UUID) throws {
+        guard !deletedSampleIDs.contains(sampleID) else {
+            throw APIError.requestFailed(statusCode: 404, message: "Sample not found")
+        }
     }
 
     private func persistedAIResult(

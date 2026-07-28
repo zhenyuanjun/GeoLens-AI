@@ -3,18 +3,17 @@ import SwiftUI
 struct SettingsView: View {
     var body: some View {
         List {
-            Section("Field Workspace") {
-                SettingsRow(title: "AI Field Geologist", subtitle: "Demo workspace", systemImage: "person.crop.circle")
+            Section("Workspace") {
+                SettingsRow(title: "GeoLens AI", subtitle: "Field sample analysis", systemImage: "mountain.2")
             }
 
-            Section("Scan Defaults") {
-                SettingsRow(title: "Magnification", subtitle: "50X", systemImage: "scope")
-                SettingsRow(title: "Lighting", subtitle: "LED", systemImage: "lightbulb")
-                SettingsRow(title: "Device", subtitle: "iPhone microscope rig", systemImage: "iphone")
+            Section("Photo Defaults") {
+                SettingsRow(title: "Microscope magnification", subtitle: "200×", systemImage: "scope")
+                SettingsRow(title: "Lighting", subtitle: "Even LED lighting", systemImage: "lightbulb")
+                SettingsRow(title: "Device", subtitle: "iPhone camera or microscope", systemImage: "iphone")
             }
 
-            Section("Field Summary") {
-                SettingsRow(title: "Export Format", subtitle: "PDF metadata stub", systemImage: "doc.richtext")
+            Section("Measurements") {
                 SettingsRow(title: "Units", subtitle: "Metric", systemImage: "ruler")
             }
         }

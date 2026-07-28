@@ -1,7 +1,7 @@
 import Foundation
 
 enum CapturedImageSource: String {
-    case photoLibrary
+    case photoLibrary = "Photo Library"
 }
 
 struct CapturedImage: Identifiable, Equatable {

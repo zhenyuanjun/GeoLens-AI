@@ -91,6 +91,14 @@ while [[ $# -gt 0 ]]; do
             PROVIDER_WAS_SET=1
             shift
             ;;
+        auto|lan|cloudflare|ngrok|production)
+            if [[ "$PROVIDER_WAS_SET" -eq 1 ]]; then
+                die "Only one provider may be supplied."
+            fi
+            PROVIDER_REQUEST="$1"
+            PROVIDER_WAS_SET=1
+            shift
+            ;;
         -h|--help)
             COMMAND="help"
             COMMAND_WAS_SET=1
@@ -328,7 +336,7 @@ ensure_python_environment() {
             || die "Backend dependency installation failed."
         touch "$marker"
     fi
-    pass "Python environment ready: $($VENV_PYTHON --version 2>&1)"
+    pass "Python environment ready: $("${VENV_PYTHON}" --version 2>&1)"
 }
 
 run_migrations() {

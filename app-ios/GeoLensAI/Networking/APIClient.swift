@@ -63,7 +63,7 @@ final class APIClient {
         } catch let error as APIError {
             throw error
         } catch {
-            throw APIError.encodingFailed(error.localizedDescription)
+            throw APIError.encodingFailed
         }
     }
 
@@ -94,8 +94,15 @@ final class APIClient {
 
         do {
             (data, response) = try await urlSession.data(for: request)
+        } catch is CancellationError {
+            throw CancellationError()
+        } catch let error as URLError {
+            if error.code == .cancelled, Task.isCancelled {
+                throw CancellationError()
+            }
+            throw APIError.transport(error.code.rawValue)
         } catch {
-            throw APIError.transport(error.localizedDescription)
+            throw APIError.transport(nil)
         }
 
         guard let httpResponse = response as? HTTPURLResponse else {
@@ -116,7 +123,7 @@ final class APIClient {
         do {
             return try decoder.decode(Response.self, from: data)
         } catch {
-            throw APIError.decodingFailed(error.localizedDescription)
+            throw APIError.decodingFailed
         }
     }
 
@@ -138,6 +145,7 @@ final class APIClient {
 
         var request = URLRequest(url: url)
         request.httpMethod = endpoint.method.rawValue
+        request.timeoutInterval = endpoint.timeoutInterval
         request.setValue("application/json", forHTTPHeaderField: "Accept")
 
         if let bodyData {

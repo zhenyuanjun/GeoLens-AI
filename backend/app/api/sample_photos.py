@@ -21,6 +21,11 @@ from app.db.session import get_db
 from app.models.sample import Sample
 from app.models.sample_photo import SamplePhoto
 from app.schemas.sample_photo import SamplePhotoCreate, SamplePhotoRead
+from app.services.image_upload_validation import (
+    ImageTooLargeError,
+    UnsupportedImageError,
+    validate_image_upload,
+)
 from app.services.sample_image_storage import SampleImageStorage, get_sample_image_storage
 
 router = APIRouter(tags=["sample_photos"])
@@ -64,12 +69,22 @@ async def upload_sample_photo(
     if db.get(Sample, id) is None:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Sample not found")
 
-    if not image.content_type or not image.content_type.startswith("image/"):
-        raise HTTPException(status_code=status.HTTP_415_UNSUPPORTED_MEDIA_TYPE, detail="Uploaded file must be an image")
-
     image_bytes = await image.read()
     if not image_bytes:
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Image upload must not be empty")
+
+    try:
+        validate_image_upload(image_bytes, image.content_type)
+    except UnsupportedImageError as exc:
+        raise HTTPException(
+            status_code=status.HTTP_415_UNSUPPORTED_MEDIA_TYPE,
+            detail="Uploaded file must be JPEG, PNG, or HEIC",
+        ) from exc
+    except ImageTooLargeError as exc:
+        raise HTTPException(
+            status_code=status.HTTP_413_REQUEST_ENTITY_TOO_LARGE,
+            detail="Image must be 15 MB or smaller",
+        ) from exc
 
     stored_image = storage.save(id, image_bytes, image.content_type)
     sample_photo = SamplePhoto(

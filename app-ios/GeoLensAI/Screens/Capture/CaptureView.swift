@@ -1,27 +1,23 @@
 import PhotosUI
 import SwiftUI
+import UIKit
 
 struct CaptureView: View {
     @EnvironmentObject private var environment: AppEnvironment
     @EnvironmentObject private var navigation: AppNavigation
     @EnvironmentObject private var scanSessionStore: ScanSessionStore
 
-    let sample: SamplePreview
-
     @StateObject private var captureViewModel = CaptureViewModel()
     @State private var selectedCaptureMode: CaptureMode = .rock
     @State private var selectedPhotoItem: PhotosPickerItem?
-
-    init(sample: SamplePreview = MockData.samples[0]) {
-        self.sample = sample
-    }
+    @State private var showClearPhotoConfirmation = false
 
     var body: some View {
         ScrollView {
             VStack(spacing: 18) {
                 PageHeader(
                     title: "Scan",
-                    subtitle: "Camera, microscope, macro, or photo import",
+                    subtitle: "Take or choose a clear sample photo",
                     systemImage: "viewfinder"
                 )
 
@@ -45,10 +41,10 @@ struct CaptureView: View {
                     }
 
                     if scanSessionStore.hasSession {
-                        Button(role: .cancel) {
-                            scanSessionStore.cancelSession()
+                        Button {
+                            showClearPhotoConfirmation = true
                         } label: {
-                            Label("Start Over", systemImage: "xmark.circle")
+                            Label("Clear Current Photo", systemImage: "xmark.circle")
                                 .font(.subheadline.weight(.semibold))
                                 .frame(maxWidth: .infinity)
                         }
@@ -81,6 +77,18 @@ struct CaptureView: View {
                 await importPhoto(item)
                 selectedPhotoItem = nil
             }
+        }
+        .confirmationDialog(
+            "Clear Current Photo?",
+            isPresented: $showClearPhotoConfirmation,
+            titleVisibility: .visible
+        ) {
+            Button("Clear Photo", role: .destructive) {
+                scanSessionStore.cancelSession()
+            }
+            Button("Cancel", role: .cancel) {}
+        } message: {
+            Text("This removes the current photo, analysis, and unsaved notes so you can start again.")
         }
     }
 
@@ -142,7 +150,7 @@ struct CaptureView: View {
                 Image(systemName: selectedCaptureMode.systemImage)
                     .foregroundStyle(.teal)
 
-                Text("Capture mode: \(selectedCaptureMode.menuTitle)")
+                Text("Photo type: \(selectedCaptureMode.menuTitle)")
                     .font(.subheadline.weight(.semibold))
 
                 Spacer()
@@ -159,7 +167,7 @@ struct CaptureView: View {
 
     @ViewBuilder
     private var observationEditor: some View {
-        SectionBlock(title: "Field Observation", systemImage: "eye") {
+        SectionBlock(title: "Your Notes", systemImage: "eye") {
             TextEditor(text: Binding(
                 get: {
                     captureViewModel.fieldObservation?.humanNotes ?? ""
@@ -170,7 +178,7 @@ struct CaptureView: View {
             ))
             .frame(minHeight: 90)
 
-            Text("Human notes stay separate from AI decision support.")
+            Text("Add anything you noticed in the field. These notes stay with the sample.")
                 .font(.caption)
                 .foregroundStyle(.secondary)
         }
@@ -181,7 +189,7 @@ struct CaptureView: View {
         if let session = scanSessionStore.readySession,
            captureViewModel.capturedImage == nil {
             PrimaryButton(
-                title: session.aiAnalysisResult == nil ? "Open Analysis" : "Review in Analysis",
+                title: session.aiAnalysisResult == nil ? "Analyze Photo" : "Review Analysis",
                 systemImage: "sparkles"
             ) {
                 navigation.selectedTab = .analysis
@@ -205,21 +213,32 @@ struct CaptureView: View {
                             await captureViewModel.retake()
                         }
                     } label: {
-                        Label("Retake", systemImage: "arrow.counterclockwise")
+                        Label("Retake Photo", systemImage: "arrow.counterclockwise")
                             .font(.subheadline.weight(.semibold))
                             .frame(maxWidth: .infinity)
                     }
                     .buttonStyle(.bordered)
 
-                    PrimaryButton(title: "Continue to Analysis", systemImage: "sparkles") {
+                    PrimaryButton(title: "Analyze Photo", systemImage: "sparkles") {
                         analyzeCapturedPhoto()
                     }
                 }
-            case .failed:
+            case .failed(let failure):
                 VStack(spacing: 10) {
-                    PrimaryButton(title: "Retry Camera", systemImage: "arrow.clockwise") {
-                        Task {
-                            await captureViewModel.startPreview()
+                    PrimaryButton(title: failurePrimaryActionTitle(failure), systemImage: "arrow.clockwise") {
+                        if failure.kind == .cameraPermissionDenied {
+                            openAppSettings()
+                        } else if failure.kind == .localStorageFailed,
+                                  captureViewModel.storedImage != nil {
+                            captureViewModel.retryLocalPreparation()
+                        } else {
+                            Task {
+                                if captureViewModel.capturedImage == nil {
+                                    await captureViewModel.startPreview()
+                                } else {
+                                    await captureViewModel.retake()
+                                }
+                            }
                         }
                     }
 
@@ -249,7 +268,7 @@ struct CaptureView: View {
             matching: .images,
             preferredItemEncoding: .compatible
         ) {
-            Label("Import from Photos", systemImage: "photo.on.rectangle")
+            Label("Choose from Photos", systemImage: "photo.on.rectangle")
                 .font(.subheadline.weight(.semibold))
                 .frame(maxWidth: .infinity)
         }
@@ -263,7 +282,7 @@ struct CaptureView: View {
         case .empty:
             ScanStatusPanel(
                 title: "Ready to capture",
-                message: "Capture one photo, then run a field decision check before saving.",
+                message: "Take or choose one photo, then analyze it before deciding whether to save.",
                 systemImage: "viewfinder",
                 tint: .secondary
             )
@@ -280,24 +299,25 @@ struct CaptureView: View {
         case .ready:
             if let session = scanSessionStore.readySession {
                 ScanStatusPanel(
-                    title: "Active photo already captured",
+                    title: "A photo is ready",
                     message: readySessionMessage(session),
                     systemImage: "checkmark.seal",
                     tint: .teal
                 )
             }
-        case .error(let message):
+        case .error(let failure):
             VStack(alignment: .leading, spacing: 10) {
                 ScanStatusPanel(
-                    title: "Photo needs attention",
-                    message: message,
+                    title: failure.title,
+                    message: failure.displayMessage,
                     systemImage: "exclamationmark.triangle",
                     tint: .orange
                 )
 
-                PrimaryButton(title: "Retake", systemImage: "arrow.clockwise") {
+                PrimaryButton(title: "Try Again", systemImage: "arrow.clockwise") {
+                    scanSessionStore.cancelSession()
                     Task {
-                        await scanSessionStore.retryMockScan()
+                        await captureViewModel.startPreview()
                     }
                 }
             }
@@ -305,8 +325,8 @@ struct CaptureView: View {
     }
 
     private func readySessionMessage(_ session: ScanSession) -> String {
-        let nextStep = session.aiAnalysisResult == nil ? "run analysis" : "review the decision"
-        return "Open Analysis to \(nextStep), or start over here to replace the photo."
+        let nextStep = session.aiAnalysisResult == nil ? "Analyze this photo next" : "Review the analysis next"
+        return "\(nextStep), or clear it to choose a different photo."
     }
 
     private var busyMessage: String {
@@ -324,8 +344,12 @@ struct CaptureView: View {
 
     private func importPhoto(_ item: PhotosPickerItem) async {
         do {
-            guard let data = try await item.loadTransferable(type: Data.self) else {
-                captureViewModel.markImportFailed("The selected photo could not be loaded.")
+            guard let data = try await withTimeout(seconds: 20, operation: {
+                try await item.loadTransferable(type: Data.self)
+            }) else {
+                captureViewModel.markImportFailed(
+                    AppFailure(kind: .unsupportedImage, context: .photoImport)
+                )
                 return
             }
 
@@ -333,9 +357,32 @@ struct CaptureView: View {
                 imageData: data,
                 captureMode: selectedCaptureMode
             )
+        } catch is CancellationError {
+            return
         } catch {
-            captureViewModel.markImportFailed(error.localizedDescription)
+            captureViewModel.markImportFailed(error)
         }
+    }
+
+    private func failurePrimaryActionTitle(_ failure: AppFailure) -> String {
+        if failure.kind == .cameraPermissionDenied {
+            return failure.primaryActionTitle
+        }
+
+        if failure.kind == .localStorageFailed,
+           captureViewModel.storedImage != nil {
+            return "Try Again"
+        }
+
+        return captureViewModel.capturedImage == nil ? "Retry Camera" : "Retake Photo"
+    }
+
+    private func openAppSettings() {
+        guard let settingsURL = URL(string: UIApplication.openSettingsURLString) else {
+            return
+        }
+
+        UIApplication.shared.open(settingsURL)
     }
 
     private func analyzeCapturedPhoto() {
@@ -346,8 +393,7 @@ struct CaptureView: View {
 
         scanSessionStore.startCapturedScan(
             image: storedImage,
-            fieldObservation: fieldObservation,
-            sample: sample
+            fieldObservation: fieldObservation
         )
         navigation.selectedTab = .analysis
     }
@@ -533,8 +579,8 @@ private struct CapturePlaceholder: View {
 
     private var title: String {
         switch phase {
-        case .failed:
-            return "Camera unavailable"
+        case .failed(let failure):
+            return failure.title
         case .starting:
             return "Starting camera"
         case .previewing where captureMode == .mock:
@@ -552,10 +598,10 @@ private struct CapturePlaceholder: View {
 
     private var message: String {
         switch phase {
-        case .failed(let message):
-            return message
+        case .failed(let failure):
+            return failure.displayMessage
         case .previewing where captureMode == .mock:
-            return "Tap Capture Photo to create a review frame."
+            return "Scroll down, then tap Capture Photo to review this sample image."
         case .starting:
             return "Preparing the camera session."
         case .capturing:
@@ -563,7 +609,7 @@ private struct CapturePlaceholder: View {
         case .importing:
             return "Preparing the selected library photo for review."
         case .reviewing:
-            return "Retake or use this photo for the current scan session."
+            return "Retake this photo or continue to analysis."
         case .idle, .previewing:
             return "Frame the rock or microscope image, then capture a photo."
         }

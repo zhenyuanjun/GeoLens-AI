@@ -21,13 +21,18 @@ struct SampleDetailData: Equatable {
         reports: [ReportDTO],
         fallback: SamplePreview
     ) {
+        let representativeImage = photos.representativeImage ?? fallback.representativeImage
+        let orderedPhotos = photos.sorted(by: { $0.createdAt > $1.createdAt })
         var displaySample = SamplePreview(dto: sampleDTO, fallback: fallback)
         if let latestAIResult = aiResults.sorted(by: { $0.createdAt > $1.createdAt }).first {
             displaySample = displaySample.applying(aiResult: latestAIResult)
         }
+        displaySample = displaySample.applying(
+            representativeImage: representativeImage
+        )
 
         self.sample = displaySample
-        self.photos = photos.sorted(by: { $0.createdAt > $1.createdAt })
+        self.photos = orderedPhotos
         self.observation = observation
         self.aiResults = aiResults.sorted(by: { $0.createdAt > $1.createdAt })
         self.labResults = labResults.sorted(by: { $0.createdAt > $1.createdAt })
@@ -55,12 +60,13 @@ final class SampleDetailViewModel: ObservableObject {
         case loading
         case loaded(SampleDetailData)
         case empty(SampleDetailData)
-        case failed(String)
+        case failed(AppFailure)
     }
 
     @Published private(set) var state: State = .idle
 
     private let initialSample: SamplePreview
+    private var cachedDetail: SampleDetailData?
 
     init(initialSample: SamplePreview) {
         self.initialSample = initialSample
@@ -75,7 +81,7 @@ final class SampleDetailViewModel: ObservableObject {
             return detail
         }
 
-        return .fallback(for: initialSample)
+        return cachedDetail ?? .fallback(for: initialSample)
     }
 
     func load(repository: any GeoLensRepository, observationStore: FieldObservationStore) async {
@@ -114,9 +120,14 @@ final class SampleDetailViewModel: ObservableObject {
                 fallback: initialSample
             )
 
+            cachedDetail = detail
             state = detail.hasRelatedRecords ? .loaded(detail) : .empty(detail)
+        } catch is CancellationError {
+            state = .idle
         } catch {
-            state = .failed(error.localizedDescription)
+            state = .failed(
+                AppFailure.presenting(error, context: .loading)
+            )
         }
     }
 }

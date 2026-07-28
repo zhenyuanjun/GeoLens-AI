@@ -24,6 +24,42 @@ class CaptureMetadata(BaseModel):
     orientation: str
 
 
+class AlternativeHypothesis(BaseModel):
+    model_config = ConfigDict(populate_by_name=True, extra="forbid")
+
+    name: str
+    explanation: str
+
+
+class ConfidenceBreakdown(BaseModel):
+    model_config = ConfigDict(populate_by_name=True, extra="forbid")
+
+    observation_confidence: Optional[float] = Field(
+        default=None,
+        alias="observationConfidence",
+        ge=0.0,
+        le=1.0,
+    )
+    interpretation_confidence: Optional[float] = Field(
+        default=None,
+        alias="interpretationConfidence",
+        ge=0.0,
+        le=1.0,
+    )
+    mineral_identification_confidence: Optional[float] = Field(
+        default=None,
+        alias="mineralIdentificationConfidence",
+        ge=0.0,
+        le=1.0,
+    )
+    economic_assessment_confidence: Optional[float] = Field(
+        default=None,
+        alias="economicAssessmentConfidence",
+        ge=0.0,
+        le=1.0,
+    )
+
+
 class FieldObservation(BaseModel):
     model_config = ConfigDict(populate_by_name=True, extra="forbid")
 
@@ -47,6 +83,22 @@ class FieldObservation(BaseModel):
     fractures_visible: Optional[bool] = Field(default=None, alias="fracturesVisible")
     veins_visible: Optional[bool] = Field(default=None, alias="veinsVisible")
     crystal_boundaries_visible: Optional[bool] = Field(default=None, alias="crystalBoundariesVisible")
+
+    # Optional defaults preserve decoding of observations created before reasoning v1.
+    key_observations: list[str] = Field(default_factory=list, alias="keyObservations")
+    geological_reasoning: list[str] = Field(default_factory=list, alias="geologicalReasoning")
+    ai_interpretation: list[str] = Field(default_factory=list, alias="aiInterpretation")
+    supporting_evidence: list[str] = Field(default_factory=list, alias="supportingEvidence")
+    limitations: list[str] = Field(default_factory=list)
+    alternative_hypotheses: list[AlternativeHypothesis] = Field(
+        default_factory=list,
+        alias="alternativeHypotheses",
+    )
+    confidence_breakdown: Optional[ConfidenceBreakdown] = Field(
+        default=None,
+        alias="confidenceBreakdown",
+    )
+    recommended_next_steps: list[str] = Field(default_factory=list, alias="recommendedNextSteps")
 
     human_notes: str = Field(alias="humanNotes")
     ai_summary: Optional[str] = Field(default=None, alias="aiSummary")
@@ -87,6 +139,14 @@ class FieldObservation(BaseModel):
             fracturesVisible=None,
             veinsVisible=None,
             crystalBoundariesVisible=None,
+            keyObservations=[],
+            geologicalReasoning=[],
+            aiInterpretation=[],
+            supportingEvidence=[],
+            limitations=[],
+            alternativeHypotheses=[],
+            confidenceBreakdown=None,
+            recommendedNextSteps=[],
             humanNotes="",
             aiSummary=None,
             confidence=None,
@@ -126,6 +186,14 @@ FIELD_OBSERVATION_RESPONSE_SCHEMA: dict[str, object] = {
         "fracturesVisible",
         "veinsVisible",
         "crystalBoundariesVisible",
+        "keyObservations",
+        "geologicalReasoning",
+        "aiInterpretation",
+        "supportingEvidence",
+        "limitations",
+        "alternativeHypotheses",
+        "confidenceBreakdown",
+        "recommendedNextSteps",
         "humanNotes",
         "aiSummary",
         "confidence",
@@ -153,6 +221,72 @@ FIELD_OBSERVATION_RESPONSE_SCHEMA: dict[str, object] = {
         "fracturesVisible": {"type": ["boolean", "null"]},
         "veinsVisible": {"type": ["boolean", "null"]},
         "crystalBoundariesVisible": {"type": ["boolean", "null"]},
+        "keyObservations": {
+            "type": "array",
+            "items": {"type": "string"},
+            "description": "Directly visible observations only; no geological interpretation.",
+        },
+        "geologicalReasoning": {
+            "type": "array",
+            "items": {"type": "string"},
+            "description": "Concise logical links between visible observations and tentative interpretations.",
+        },
+        "aiInterpretation": {
+            "type": "array",
+            "items": {"type": "string"},
+            "description": "Probabilistic geological meaning inferred from the observations.",
+        },
+        "supportingEvidence": {
+            "type": "array",
+            "items": {"type": "string"},
+            "description": "Observed features that support the interpretations.",
+        },
+        "limitations": {
+            "type": "array",
+            "items": {"type": "string"},
+            "description": "Image or evidence constraints that limit certainty.",
+        },
+        "alternativeHypotheses": {
+            "type": "array",
+            "items": {
+                "type": "object",
+                "additionalProperties": False,
+                "required": ["name", "explanation"],
+                "properties": {
+                    "name": {"type": "string"},
+                    "explanation": {"type": "string"},
+                },
+            },
+        },
+        "confidenceBreakdown": {
+            "type": ["object", "null"],
+            "additionalProperties": False,
+            "required": [
+                "observationConfidence",
+                "interpretationConfidence",
+                "mineralIdentificationConfidence",
+                "economicAssessmentConfidence",
+            ],
+            "properties": {
+                "observationConfidence": {"type": ["number", "null"], "minimum": 0, "maximum": 1},
+                "interpretationConfidence": {"type": ["number", "null"], "minimum": 0, "maximum": 1},
+                "mineralIdentificationConfidence": {
+                    "type": ["number", "null"],
+                    "minimum": 0,
+                    "maximum": 1,
+                },
+                "economicAssessmentConfidence": {
+                    "type": ["number", "null"],
+                    "minimum": 0,
+                    "maximum": 1,
+                },
+            },
+        },
+        "recommendedNextSteps": {
+            "type": "array",
+            "items": {"type": "string"},
+            "description": "Specific field, imaging, or analytical actions that address uncertainty.",
+        },
         "humanNotes": {"type": "string"},
         "aiSummary": {"type": ["string", "null"]},
         "confidence": {"type": ["number", "null"], "minimum": 0, "maximum": 1},

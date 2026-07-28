@@ -50,6 +50,10 @@ with `{"detail": "User not found"}`.
 `POST /samples` checks that `project_id` exists. Missing projects return
 `404` with `{"detail": "Project not found"}`.
 
+`DELETE /samples/{sample_id}` is the single delete operation for a saved
+sample and its derived data. It cascade deletes linked photos, AI results,
+reports, lab results, tags, feedback, and locally stored sample images.
+
 ## Sample Photos
 
 | Method | Path | Request | Response | Status |

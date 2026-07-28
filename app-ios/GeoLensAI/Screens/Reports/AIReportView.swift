@@ -3,11 +3,14 @@ import SwiftUI
 struct AIReportView: View {
     let report: AIReport
 
-    @State private var showsDetails = false
-
     var body: some View {
         ScrollView {
-            VStack(spacing: 16) {
+            VStack(spacing: 0) {
+                ReportHeroImageCard(image: report.representativeImage)
+                    .padding(.horizontal, 16)
+                    .padding(.top, 12)
+                    .padding(.bottom, 8)
+
                 PageHeader(
                     title: report.title,
                     subtitle: reportSubtitle,
@@ -15,60 +18,76 @@ struct AIReportView: View {
                 )
 
                 ReportAtAGlanceCard(report: report)
-                    .padding(.horizontal)
+                    .padding(.horizontal, 16)
+                    .padding(.top, 20)
 
-                VStack(spacing: 12) {
-                    ReportSectionCard(number: 1, title: "Summary", systemImage: "text.badge.checkmark") {
-                        ReportNumberedList(items: report.summary)
-                    }
-
-                    ReportSectionCard(number: 2, title: "Key Observations", systemImage: "eye") {
+                LazyVStack(spacing: 18) {
+                    ReportSectionCard(number: 2, title: "What the Photo Shows", systemImage: "eye") {
                         ReportNumberedList(items: report.keyObservations.map(\.text))
                     }
 
-                    ReportSectionCard(number: 3, title: "Possible Minerals", systemImage: "diamond") {
+                    ReportSectionCard(number: 3, title: "Possible Interpretation", systemImage: "mountain.2") {
                         VStack(spacing: 12) {
+                            ReportSubsectionTitle(title: "Geological possibilities", systemImage: "mountain.2")
+                            ReportNumberedList(items: report.geologicalInterpretation.map(\.text))
+
+                            Divider()
+
+                            ReportSubsectionTitle(title: "Possible minerals", systemImage: "diamond")
                             ForEach(report.possibleMinerals) { mineral in
                                 ReportMineralRow(mineral: mineral)
                             }
+
+                            Divider()
+
+                            ReportSubsectionTitle(title: "Other possibilities", systemImage: "arrow.triangle.branch")
+                            ForEach(report.alternativeHypotheses) { hypothesis in
+                                VStack(alignment: .leading, spacing: 4) {
+                                    Text(hypothesis.name)
+                                        .font(.subheadline.weight(.semibold))
+                                    Text(hypothesis.explanation)
+                                        .font(.caption)
+                                        .foregroundStyle(.secondary)
+                                        .fixedSize(horizontal: false, vertical: true)
+                                }
+                                .frame(maxWidth: .infinity, alignment: .leading)
+                            }
+
+                            Divider()
+
+                            ReportSubsectionTitle(title: "Field significance", systemImage: "chart.bar.fill")
+                            ReportEconomicPotentialView(potential: report.economicPotential)
+
+                            ReportUncertaintyView(text: report.uncertainty)
                         }
                     }
 
-                    ReportSectionCard(number: 4, title: "Geological Interpretation", systemImage: "mountain.2") {
-                        ReportNumberedList(items: report.geologicalInterpretation.map(\.text))
-                    }
-
-                    ReportSectionCard(number: 5, title: "Economic Potential", systemImage: "chart.bar.fill") {
-                        ReportEconomicPotentialView(potential: report.economicPotential)
-                    }
-
-                    ReportSectionCard(number: 6, title: "Recommended Next Steps", systemImage: "arrow.triangle.branch") {
-                        ReportNumberedList(items: report.recommendedNextSteps.map(\.text))
-                    }
-
-                    ReportSectionCard(number: 7, title: "Recommended Analytical Methods", systemImage: "testtube.2") {
+                    ReportSectionCard(number: 4, title: "What to Do Next", systemImage: "arrow.triangle.branch") {
                         VStack(spacing: 12) {
+                            ReportSubsectionTitle(title: "Field steps", systemImage: "figure.walk")
+                            ReportNumberedList(items: report.recommendedNextSteps.map(\.text))
+
+                            Divider()
+
+                            ReportSubsectionTitle(title: "Suggested tests", systemImage: "testtube.2")
                             ForEach(Array(report.recommendedAnalyticalMethods.enumerated()), id: \.element.id) { index, method in
                                 ReportAnalyticalMethodRow(index: index + 1, method: method)
                             }
                         }
                     }
 
-                    ReportSectionCard(number: 8, title: "Confidence", systemImage: "gauge.with.dots.needle.50percent") {
-                        ReportConfidenceView(confidence: report.confidence)
+                    ReportSectionCard(number: 5, title: "How AI Reached This", systemImage: "point.3.connected.trianglepath.dotted") {
+                        ReportNumberedList(items: report.geologicalReasoning.map(\.text))
                     }
 
-                    ReportDetailDisclosure(details: report.details, isExpanded: $showsDetails)
+                    ReportSectionCard(number: 6, title: "Evidence and Limits", systemImage: "checkmark.shield") {
+                        ReportEvidenceView(details: report.details)
+                    }
                 }
-                .padding(.horizontal)
-
-                Text("AI field screening supports prioritization only. Confirm mineral identity and grade with representative sampling and qualified laboratory analysis.")
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
-                    .fixedSize(horizontal: false, vertical: true)
-                    .padding(.horizontal)
+                .padding(.horizontal, 16)
+                .padding(.top, 20)
             }
-            .padding(.bottom, 28)
+            .padding(.bottom, 36)
         }
         .background(Color(.systemGroupedBackground))
         .navigationBarTitleDisplayMode(.inline)
@@ -86,45 +105,87 @@ struct AIReportView: View {
     }
 }
 
+private struct ReportHeroImageCard: View {
+    let image: RepresentativeImage?
+
+    var body: some View {
+        RepresentativeImageView(
+            image: image,
+            height: 228,
+            cornerRadius: 12,
+            contentMode: .fit
+        )
+        .padding(10)
+        .background(Color(.secondarySystemBackground), in: RoundedRectangle(cornerRadius: 16))
+        .overlay {
+            RoundedRectangle(cornerRadius: 16)
+                .strokeBorder(Color.primary.opacity(0.06))
+        }
+    }
+}
+
 private struct ReportAtAGlanceCard: View {
     let report: AIReport
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            HStack(alignment: .top, spacing: 12) {
-                VStack(alignment: .leading, spacing: 3) {
-                    Text("30-second read")
-                        .font(.headline)
-                    Text(report.summary.first ?? "Review the structured report below.")
-                        .font(.subheadline)
+        VStack(alignment: .leading, spacing: 16) {
+            HStack(spacing: 9) {
+                Text("1")
+                    .font(.caption.monospacedDigit().bold())
+                    .foregroundStyle(.white)
+                    .frame(width: 24, height: 24)
+                    .background(Color.teal, in: Circle())
+
+                Label("Quick Summary", systemImage: "text.badge.checkmark")
+                    .font(.headline)
+            }
+
+            VStack(spacing: 8) {
+                HStack(alignment: .firstTextBaseline) {
+                    Label("Overall confidence", systemImage: "gauge.with.dots.needle.50percent")
+                        .font(.caption.weight(.semibold))
                         .foregroundStyle(.secondary)
-                        .fixedSize(horizontal: false, vertical: true)
+
+                    Spacer()
+
+                    Text(report.confidence.overall, format: .percent.precision(.fractionLength(0)))
+                        .font(.title3.monospacedDigit().bold())
+                        .foregroundStyle(.teal)
                 }
 
-                Spacer(minLength: 8)
+                ProgressView(value: report.confidence.overall)
+                    .tint(.teal)
+            }
+            .padding(12)
+            .background(Color(.secondarySystemBackground).opacity(0.72), in: RoundedRectangle(cornerRadius: 10))
 
-                ReportLevelBadge(level: report.economicPotential.level)
+            VStack(alignment: .leading, spacing: 6) {
+                Text("Summary")
+                    .font(.caption.weight(.semibold))
+                    .foregroundStyle(.secondary)
+
+                Text(report.executiveSummary)
+                    .font(.subheadline)
+                    .fixedSize(horizontal: false, vertical: true)
             }
 
             Divider()
 
-            HStack {
-                Label("Overall confidence", systemImage: "gauge.with.dots.needle.50percent")
+            HStack(spacing: 10) {
+                Label("Recommendation", systemImage: "checkmark.circle")
                     .font(.caption.weight(.semibold))
                     .foregroundStyle(.secondary)
 
                 Spacer()
 
-                Text(report.confidence.overall, format: .percent.precision(.fractionLength(0)))
-                    .font(.subheadline.monospacedDigit().weight(.bold))
-                    .foregroundStyle(.teal)
+                ReportDispositionBadge(disposition: report.disposition)
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
-        .padding(16)
-        .background(Color.teal.opacity(0.09), in: RoundedRectangle(cornerRadius: 14))
+        .padding(18)
+        .background(Color.teal.opacity(0.09), in: RoundedRectangle(cornerRadius: 16))
         .overlay {
-            RoundedRectangle(cornerRadius: 14)
+            RoundedRectangle(cornerRadius: 16)
                 .strokeBorder(Color.teal.opacity(0.18))
         }
     }
@@ -137,7 +198,7 @@ private struct ReportSectionCard<Content: View>: View {
     @ViewBuilder let content: Content
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 14) {
+        VStack(alignment: .leading, spacing: 16) {
             HStack(spacing: 9) {
                 Text("\(number)")
                     .font(.caption.monospacedDigit().bold())
@@ -152,8 +213,44 @@ private struct ReportSectionCard<Content: View>: View {
             content
         }
         .frame(maxWidth: .infinity, alignment: .leading)
-        .padding(16)
-        .background(Color(.secondarySystemBackground), in: RoundedRectangle(cornerRadius: 12))
+        .padding(18)
+        .background(Color(.secondarySystemBackground), in: RoundedRectangle(cornerRadius: 14))
+        .overlay {
+            RoundedRectangle(cornerRadius: 14)
+                .strokeBorder(Color.primary.opacity(0.04))
+        }
+    }
+}
+
+private struct ReportSubsectionTitle: View {
+    let title: String
+    let systemImage: String
+
+    var body: some View {
+        Label(title, systemImage: systemImage)
+            .font(.subheadline.weight(.semibold))
+            .frame(maxWidth: .infinity, alignment: .leading)
+    }
+}
+
+private struct ReportDispositionBadge: View {
+    let disposition: AIReportDisposition
+
+    var body: some View {
+        Text(disposition.rawValue.uppercased())
+            .font(.caption2.weight(.bold))
+            .foregroundStyle(color)
+            .padding(.horizontal, 9)
+            .padding(.vertical, 5)
+            .background(color.opacity(0.12), in: Capsule())
+    }
+
+    private var color: Color {
+        switch disposition {
+        case .keep: return .teal
+        case .retake: return .orange
+        case .discard: return .red
+        }
     }
 }
 
@@ -249,6 +346,30 @@ private struct ReportEconomicPotentialView: View {
                     .fixedSize(horizontal: false, vertical: true)
             }
         }
+    }
+}
+
+private struct ReportUncertaintyView: View {
+    let text: String
+
+    var body: some View {
+        HStack(alignment: .top, spacing: 9) {
+            Image(systemName: "questionmark.circle")
+                .foregroundStyle(.indigo)
+
+            VStack(alignment: .leading, spacing: 3) {
+                Text("Uncertainty")
+                    .font(.caption.weight(.bold))
+                Text(text)
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+
+            Spacer(minLength: 0)
+        }
+        .padding(12)
+        .background(Color.indigo.opacity(0.08), in: RoundedRectangle(cornerRadius: 10))
     }
 }
 
@@ -348,30 +469,21 @@ private struct ReportConfidenceView: View {
     }
 }
 
-private struct ReportDetailDisclosure: View {
+private struct ReportEvidenceView: View {
     let details: AIReportDetails
-    @Binding var isExpanded: Bool
 
     var body: some View {
-        DisclosureGroup(isExpanded: $isExpanded) {
-            VStack(alignment: .leading, spacing: 14) {
-                if !details.captureContext.isEmpty {
-                    detailGroup(title: "Capture context", items: details.captureContext.map { "\($0.label): \($0.value)" })
-                }
-                if !details.evidence.isEmpty {
-                    detailGroup(title: "Source evidence", items: details.evidence)
-                }
-                if !details.limitations.isEmpty {
-                    detailGroup(title: "Limitations", items: details.limitations)
-                }
+        VStack(alignment: .leading, spacing: 14) {
+            if !details.evidence.isEmpty {
+                detailGroup(title: "Supporting evidence", items: details.evidence)
             }
-            .padding(.top, 12)
-        } label: {
-            Label("Evidence & limitations", systemImage: "chevron.down.circle")
-                .font(.headline)
+            if !details.limitations.isEmpty {
+                detailGroup(title: "Limitations", items: details.limitations)
+            }
+            if !details.captureContext.isEmpty {
+                detailGroup(title: "Capture context", items: details.captureContext.map { "\($0.label): \($0.value)" })
+            }
         }
-        .padding(16)
-        .background(Color(.secondarySystemBackground), in: RoundedRectangle(cornerRadius: 12))
     }
 
     private func detailGroup(title: String, items: [String]) -> some View {

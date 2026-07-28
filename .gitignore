@@ -39,6 +39,7 @@ Build/
 xcuserdata/
 *.xcuserstate
 *.moved-aside
+*.bak
 *.ipa
 *.dSYM.zip
 *.dSYM

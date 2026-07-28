@@ -17,12 +17,16 @@ from pydantic import ValidationError
 from app.schemas.field_observation import (
     FIELD_OBSERVATION_RESPONSE_SCHEMA,
     CaptureMetadata,
+    ConfidenceBreakdown,
     FieldObservation,
 )
 from app.services.observation_prompt import PROMPT_VERSION, build_field_observation_prompt
 
 
 DEFAULT_RESPONSES_MODEL = "gpt-5.5"
+DEFAULT_TIMEOUT_SECONDS = 45.0
+DEFAULT_MAX_ATTEMPTS = 2
+DEFAULT_MAX_OUTPUT_TOKENS = 2200
 OPENAI_RESPONSES_URL = "https://api.openai.com/v1/responses"
 TRANSIENT_STATUS_CODES = {408, 409, 429, 500, 502, 503, 504}
 INSUFFICIENT_EVIDENCE_SUMMARY = "Insufficient evidence to make a field observation from this image."
@@ -117,8 +121,8 @@ class OpenAIResponsesService:
         self,
         api_key: str,
         model: str = DEFAULT_RESPONSES_MODEL,
-        timeout_seconds: float = 30.0,
-        max_attempts: int = 3,
+        timeout_seconds: float = DEFAULT_TIMEOUT_SECONDS,
+        max_attempts: int = DEFAULT_MAX_ATTEMPTS,
         retry_delay_seconds: float = 0.5,
         http_client: Optional[httpx.AsyncClient] = None,
         ai_debug_enabled: bool = False,
@@ -129,7 +133,14 @@ class OpenAIResponsesService:
 
         self.api_key = api_key
         self.model = model
-        self.timeout = httpx.Timeout(timeout_seconds)
+        bounded_timeout = max(1.0, timeout_seconds)
+        self.timeout = httpx.Timeout(
+            timeout=bounded_timeout,
+            connect=min(10.0, bounded_timeout),
+            read=bounded_timeout,
+            write=min(15.0, bounded_timeout),
+            pool=min(10.0, bounded_timeout),
+        )
         self.max_attempts = max(1, max_attempts)
         self.retry_delay_seconds = max(0.0, retry_delay_seconds)
         self.http_client = http_client
@@ -216,6 +227,8 @@ class OpenAIResponsesService:
 
         return {
             "model": self.model,
+            "max_output_tokens": DEFAULT_MAX_OUTPUT_TOKENS,
+            "reasoning": {"effort": "low"},
             "input": [
                 {
                     "role": "user",
@@ -226,6 +239,7 @@ class OpenAIResponsesService:
                 }
             ],
             "text": {
+                "verbosity": "low",
                 "format": {
                     "type": "json_schema",
                     "name": "geolens_field_observation",
@@ -252,7 +266,12 @@ class OpenAIResponsesService:
         for attempt in range(self.max_attempts):
             try:
                 response = await client.post(OPENAI_RESPONSES_URL, headers=headers, json=payload, timeout=self.timeout)
-            except httpx.TimeoutException as exc:
+            except httpx.ReadTimeout as exc:
+                # A read timeout means the provider already spent the full
+                # generation window. Replaying the same multimodal generation
+                # makes one mobile request wait for multiple full timeouts.
+                raise OpenAIResponsesTimeoutError("OpenAI Responses API request timed out") from exc
+            except (httpx.ConnectTimeout, httpx.PoolTimeout, httpx.WriteTimeout) as exc:
                 last_timeout = exc
                 if attempt == self.max_attempts - 1:
                     break
@@ -441,16 +460,55 @@ class OpenAIResponsesService:
     def _normalize_observation_first_response(self, observation: FieldObservation) -> FieldObservation:
         evidence = self._observation_evidence_phrases(observation)
         update: dict[str, Any] = {}
-        has_reported_evidence = bool(evidence) or self._summary_has_visible_observation(observation.ai_summary)
+        structured_reasoning = self._has_structured_reasoning(observation)
+        direct_observations = self._direct_observation_points(observation.key_observations)
+        has_reported_evidence = (
+            bool(evidence)
+            or bool(direct_observations)
+            or self._summary_has_visible_observation(observation.ai_summary)
+        )
 
-        if self._summary_needs_quality_rewrite(observation.ai_summary):
+        if structured_reasoning:
+            if direct_observations != observation.key_observations:
+                update["key_observations"] = direct_observations
+            if not direct_observations and evidence:
+                update["key_observations"] = [self._sentence_case(point) for point in evidence[:6]]
+            if not observation.supporting_evidence and evidence:
+                update["supporting_evidence"] = [
+                    f"{self._sentence_case(point)} supports the tentative interpretation."
+                    for point in evidence[:4]
+                ]
+            if (
+                not self._is_observable_text(observation.ai_summary)
+                or self._is_decision_first_text(observation.ai_summary)
+                or self._contains_certain_identification(observation.ai_summary)
+            ):
+                update["ai_summary"] = self._structured_field_note_summary(
+                    observation,
+                    direct_observations or [self._sentence_case(point) for point in evidence],
+                )
+            if observation.confidence is None and observation.confidence_breakdown is not None:
+                values = [
+                    observation.confidence_breakdown.observation_confidence,
+                    observation.confidence_breakdown.interpretation_confidence,
+                    observation.confidence_breakdown.mineral_identification_confidence,
+                    observation.confidence_breakdown.economic_assessment_confidence,
+                ]
+                reported_values = [value for value in values if value is not None]
+                if reported_values:
+                    update["confidence"] = sum(reported_values) / len(reported_values)
+        elif self._summary_needs_quality_rewrite(observation.ai_summary):
+            # Preserve compatibility with pre-v1 responses that encoded all stages in aiSummary.
             update["ai_summary"] = self._four_stage_observation_summary(observation, evidence)
 
         if (
             self._is_decision_first_text(observation.recommended_action)
             or not self._recommendation_references_observation(observation.recommended_action)
         ):
-            update["recommended_action"] = self._observation_based_recommendation(observation, evidence)
+            if structured_reasoning and observation.recommended_next_steps:
+                update["recommended_action"] = observation.recommended_next_steps[0]
+            else:
+                update["recommended_action"] = self._observation_based_recommendation(observation, evidence)
 
         if not has_reported_evidence:
             update["should_keep_sample"] = False
@@ -475,8 +533,78 @@ class OpenAIResponsesService:
             observation.ai_summary,
             observation.recommended_action,
             *observation.dominant_colors,
+            *observation.key_observations,
+            *observation.limitations,
         ]
         return " ".join(value for value in text_parts if value)
+
+    def _has_structured_reasoning(self, observation: FieldObservation) -> bool:
+        return any(
+            [
+                observation.key_observations,
+                observation.geological_reasoning,
+                observation.ai_interpretation,
+                observation.supporting_evidence,
+                observation.limitations,
+                observation.alternative_hypotheses,
+                observation.recommended_next_steps,
+                observation.confidence_breakdown is not None,
+            ]
+        )
+
+    def _direct_observation_points(self, values: list[str]) -> list[str]:
+        inferential_phrases = (
+            "may indicate",
+            "might indicate",
+            "could indicate",
+            "suggests",
+            "suggesting",
+            "consistent with",
+            "interpreted as",
+            "mineralization",
+            "deposit type",
+            "economic potential",
+            "ore grade",
+            "worth saving",
+            "keep sample",
+            "follow-up candidate",
+        )
+        points: list[str] = []
+        seen: set[str] = set()
+        for value in values:
+            point = value.strip()
+            normalized = point.lower()
+            if not point or any(phrase in normalized for phrase in inferential_phrases):
+                continue
+            if normalized in seen:
+                continue
+            seen.add(normalized)
+            points.append(point)
+        return points
+
+    def _structured_field_note_summary(
+        self,
+        observation: FieldObservation,
+        direct_observations: list[str],
+    ) -> str:
+        observation_text = direct_observations[0] if direct_observations else "Visible features are limited"
+        interpretation = next(
+            (
+                value.strip()
+                for value in observation.ai_interpretation
+                if value.strip() and not self._contains_certain_identification(value)
+            ),
+            None,
+        )
+        if interpretation:
+            return f"{observation_text.rstrip('.')}. {interpretation.rstrip('.')}."
+        return f"{observation_text.rstrip('.')}; mineral identity and geological significance remain tentative."
+
+    def _sentence_case(self, value: str) -> str:
+        cleaned = value.strip().rstrip(".")
+        if not cleaned:
+            return cleaned
+        return cleaned[0].upper() + cleaned[1:] + "."
 
     def _is_observable_text(self, value: Optional[str]) -> bool:
         if value is None:
@@ -865,6 +993,21 @@ class OpenAIResponsesService:
             "fractures_visible": None,
             "veins_visible": None,
             "crystal_boundaries_visible": None,
+            "key_observations": [],
+            "geological_reasoning": [],
+            "ai_interpretation": [],
+            "supporting_evidence": [],
+            "limitations": [
+                "The image is unusable for geological observation because capture quality prevents reliable visible-feature assessment."
+            ],
+            "alternative_hypotheses": [],
+            "confidence_breakdown": ConfidenceBreakdown(
+                observationConfidence=0.1,
+                interpretationConfidence=0.05,
+                mineralIdentificationConfidence=0.0,
+                economicAssessmentConfidence=0.0,
+            ),
+            "recommended_next_steps": [action],
             "ai_summary": INSUFFICIENT_EVIDENCE_SUMMARY,
             "confidence": 0.1,
             "recommended_action": action,

@@ -9,7 +9,7 @@ enum CaptureFlowPhase: Equatable {
     case capturing
     case importing
     case reviewing
-    case failed(String)
+    case failed(AppFailure)
 
     var isBusy: Bool {
         switch self {
@@ -63,7 +63,9 @@ final class CaptureViewModel: ObservableObject {
 
     func startPreview() async {
         guard let provider else {
-            phase = .failed("Capture provider is not configured.")
+            phase = .failed(
+                AppFailure(kind: .captureFailed, context: .capture)
+            )
             return
         }
 
@@ -79,29 +81,41 @@ final class CaptureViewModel: ObservableObject {
         phase = .starting
 
         do {
-            try await provider.start()
+            try await withTimeout(seconds: 15) {
+                try await provider.start()
+            }
             previewSession = provider.previewSession
             phase = .previewing
+        } catch is CancellationError {
+            phase = capturedImage == nil ? .idle : .reviewing
         } catch {
             previewSession = provider.previewSession
-            phase = .failed(error.localizedDescription)
+            phase = .failed(failure(for: error, context: .capture))
         }
     }
 
     func importPhoto(imageData: Data, captureMode: CaptureMode) async {
         guard let imageStorageService else {
-            phase = .failed("Image storage is not configured.")
+            phase = .failed(
+                AppFailure(kind: .localStorageFailed, context: .localStorage)
+            )
             return
         }
 
         guard let fieldObservationStore else {
-            phase = .failed("Field observation storage is not configured.")
+            phase = .failed(
+                AppFailure(kind: .localStorageFailed, context: .localStorage)
+            )
             return
         }
 
         phase = .importing
 
         do {
+            guard imageData.count <= ImageStorageService.maximumImageByteCount else {
+                throw ImageStorageError.imageTooLarge(byteCount: imageData.count)
+            }
+
             let preparedImage = try Self.prepareImportedImage(from: imageData)
             let importedAt = Date()
             let image = CapturedImage(
@@ -119,44 +133,52 @@ final class CaptureViewModel: ObservableObject {
                 magnification: nil,
                 orientation: "imported"
             )
+            capturedImage = image
             let storedImage = try imageStorageService.save(image, metadata: metadata)
+            self.storedImage = storedImage
             let observation = try fieldObservationStore.createObservation(for: storedImage)
 
             provider?.stop()
             previewSession = nil
-            capturedImage = image
-            self.storedImage = storedImage
             fieldObservation = observation
             phase = .reviewing
         } catch {
-            phase = .failed(error.localizedDescription)
+            phase = .failed(failure(for: error, context: .photoImport))
         }
     }
 
-    func markImportFailed(_ message: String) {
-        phase = .failed(message)
+    func markImportFailed(_ error: Error) {
+        phase = .failed(failure(for: error, context: .photoImport))
     }
 
     func capturePhoto(captureMode: CaptureMode) async {
         guard let provider else {
-            phase = .failed("Capture provider is not configured.")
+            phase = .failed(
+                AppFailure(kind: .captureFailed, context: .capture)
+            )
             return
         }
 
         guard let imageStorageService else {
-            phase = .failed("Image storage is not configured.")
+            phase = .failed(
+                AppFailure(kind: .localStorageFailed, context: .localStorage)
+            )
             return
         }
 
         guard let fieldObservationStore else {
-            phase = .failed("Field observation storage is not configured.")
+            phase = .failed(
+                AppFailure(kind: .localStorageFailed, context: .localStorage)
+            )
             return
         }
 
         phase = .capturing
 
         do {
-            let image = try await provider.capturePhoto()
+            let image = try await withTimeout(seconds: 15) {
+                try await provider.capturePhoto()
+            }
             defer {
                 provider.stop()
             }
@@ -165,15 +187,15 @@ final class CaptureViewModel: ObservableObject {
                 captureMode: captureMode,
                 timestamp: image.capturedAt
             )
+            capturedImage = image
             let storedImage = try imageStorageService.save(image, metadata: metadata)
+            self.storedImage = storedImage
             let observation = try fieldObservationStore.createObservation(for: storedImage)
 
-            capturedImage = image
-            self.storedImage = storedImage
             fieldObservation = observation
             phase = .reviewing
         } catch {
-            phase = .failed(error.localizedDescription)
+            phase = .failed(failure(for: error, context: .capture))
         }
     }
 
@@ -183,13 +205,34 @@ final class CaptureViewModel: ObservableObject {
             return
         }
 
+        let updatedObservation = fieldObservation.updatingHumanNotes(notes)
+        self.fieldObservation = updatedObservation
+
         do {
-            self.fieldObservation = try fieldObservationStore.updateHumanNotes(
-                observationID: fieldObservation.observationID,
-                notes: notes
-            )
+            try fieldObservationStore.update(updatedObservation)
         } catch {
-            phase = .failed(error.localizedDescription)
+            phase = .failed(failure(for: error, context: .localStorage))
+        }
+    }
+
+    func retryLocalPreparation() {
+        guard let storedImage,
+              let fieldObservationStore else {
+            phase = .failed(
+                AppFailure(kind: .localStorageFailed, context: .localStorage)
+            )
+            return
+        }
+
+        do {
+            if let fieldObservation {
+                try fieldObservationStore.update(fieldObservation)
+            } else {
+                fieldObservation = try fieldObservationStore.createObservation(for: storedImage)
+            }
+            phase = .reviewing
+        } catch {
+            phase = .failed(failure(for: error, context: .localStorage))
         }
     }
 
@@ -218,5 +261,40 @@ final class CaptureViewModel: ObservableObject {
             pixelWidth: Int(image.size.width * image.scale),
             pixelHeight: Int(image.size.height * image.scale)
         )
+    }
+
+    private func failure(
+        for error: Error,
+        context: AppFailureContext
+    ) -> AppFailure {
+        if let providerError = error as? CaptureProviderError {
+            switch providerError {
+            case .permissionDenied, .permissionRestricted:
+                return AppFailure(kind: .cameraPermissionDenied, context: .capture)
+            case .cameraUnavailable, .configurationFailed, .captureAlreadyInProgress, .captureFailed:
+                return AppFailure(kind: .captureFailed, context: .capture)
+            }
+        }
+
+        if let storageError = error as? ImageStorageError {
+            switch storageError {
+            case .imageTooLarge:
+                return AppFailure(kind: .imageTooLarge, context: context)
+            case .unsupportedImageType:
+                return AppFailure(kind: .unsupportedImage, context: context)
+            case .applicationSupportUnavailable, .missingImageFile:
+                return AppFailure(kind: .localStorageFailed, context: .localStorage)
+            }
+        }
+
+        if error is PhotoLibraryImportError {
+            return AppFailure(kind: .unsupportedImage, context: .photoImport)
+        }
+
+        if error is FieldObservationStoreError {
+            return AppFailure(kind: .localStorageFailed, context: .localStorage)
+        }
+
+        return AppFailure.presenting(error, context: context)
     }
 }

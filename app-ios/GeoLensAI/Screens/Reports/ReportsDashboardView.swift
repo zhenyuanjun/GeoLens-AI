@@ -12,13 +12,17 @@ struct ReportsDashboardView: View {
             VStack(spacing: 18) {
                 PageHeader(
                     title: "AI Reports",
-                    subtitle: "Readable field decisions, with details on demand",
+                    subtitle: "Analysis summaries and recommended next steps",
                     systemImage: "doc.richtext"
                 )
 
                 VStack(spacing: 12) {
                     if let activeReport {
                         activeReportSection(activeReport)
+                    }
+
+                    if let failure = viewModel.refreshFailure {
+                        preservedReportsWarning(failure)
                     }
 
                     savedReportsContent
@@ -37,6 +41,20 @@ struct ReportsDashboardView: View {
         }
     }
 
+    private func preservedReportsWarning(_ failure: AppFailure) -> some View {
+        SectionBlock(title: failure.title, systemImage: "exclamationmark.triangle") {
+            Text("\(failure.displayMessage) Available reports remain below; some saved details may be missing until retry succeeds.")
+                .font(.subheadline)
+                .foregroundStyle(.secondary)
+
+            PrimaryButton(title: "Try Again", systemImage: "arrow.clockwise") {
+                Task {
+                    await viewModel.load(repository: environment.repository)
+                }
+            }
+        }
+    }
+
     private var activeReport: AIReport? {
         guard let session = scanSessionStore.readySession else { return nil }
         return AIReportMapper.report(from: session)
@@ -51,7 +69,7 @@ struct ReportsDashboardView: View {
             }
             .buttonStyle(.plain)
 
-            Text("This in-session report remains available here while you decide whether to save the sample.")
+            Text("This report stays available while you decide whether to save the sample.")
                 .font(.caption)
                 .foregroundStyle(.secondary)
                 .fixedSize(horizontal: false, vertical: true)
@@ -88,25 +106,31 @@ struct ReportsDashboardView: View {
             }
         case .empty:
             if activeReport == nil {
-                EmptyState(
-                    title: "No reports yet",
-                    message: "Complete an analysis in Scan to create the first structured AI report.",
-                    systemImage: "doc.text.magnifyingglass"
-                )
+                VStack(spacing: 12) {
+                    EmptyState(
+                        title: "No reports yet",
+                        message: "Analyze a photo to create your first report.",
+                        systemImage: "doc.text.magnifyingglass"
+                    )
+
+                    PrimaryButton(title: "Scan a Sample", systemImage: "viewfinder") {
+                        navigation.selectedTab = .scan
+                    }
+                }
             } else {
                 SectionBlock(title: "Saved Reports", systemImage: "tray.full") {
-                    Text("No saved sample reports yet. The current analysis is available above.")
+                    Text("Save the sample to add this report to Saved Reports.")
                         .font(.subheadline)
                         .foregroundStyle(.secondary)
                 }
             }
-        case .failed(let message):
+        case .failed(let failure):
             SectionBlock(title: "Saved Reports Unavailable", systemImage: "exclamationmark.triangle") {
-                Text(message)
+                Text(failure.displayMessage)
                     .font(.subheadline)
                     .foregroundStyle(.secondary)
 
-                PrimaryButton(title: "Retry", systemImage: "arrow.clockwise") {
+                PrimaryButton(title: "Try Again", systemImage: "arrow.clockwise") {
                     Task {
                         await viewModel.load(repository: environment.repository)
                     }
@@ -122,10 +146,13 @@ private struct ReportDashboardRow: View {
 
     var body: some View {
         HStack(alignment: .top, spacing: 12) {
-            Image(systemName: "doc.text.magnifyingglass")
-                .font(.title3)
-                .foregroundStyle(.teal)
-                .frame(width: 28)
+            RepresentativeImageView(
+                image: report.representativeImage,
+                height: 76,
+                preferThumbnail: true,
+                cornerRadius: 9
+            )
+            .frame(width: 76)
 
             VStack(alignment: .leading, spacing: 5) {
                 HStack(spacing: 6) {
@@ -143,7 +170,7 @@ private struct ReportDashboardRow: View {
                     }
                 }
 
-                Text(report.summary.first ?? "Structured field report")
+                Text(report.executiveSummary)
                     .font(.caption)
                     .foregroundStyle(.secondary)
                     .lineLimit(2)
@@ -199,16 +226,29 @@ private final class ReportsDashboardViewModel: ObservableObject {
         case loading
         case loaded([SamplePreview])
         case empty
-        case failed(String)
+        case failed(AppFailure)
     }
 
     @Published private(set) var state: State = .idle
+    @Published private(set) var refreshFailure: AppFailure?
+
+    private var cachedSamples: [SamplePreview] = []
 
     func load(repository: any GeoLensRepository) async {
-        state = .loading
+        refreshFailure = nil
+        if cachedSamples.isEmpty {
+            state = .loading
+        }
 
         do {
-            let projects = (try? await repository.listProjects()) ?? []
+            var partialFailure: AppFailure?
+            let projects: [ProjectDTO]
+            do {
+                projects = try await repository.listProjects()
+            } catch {
+                projects = []
+                partialFailure = AppFailure.presenting(error, context: .reports)
+            }
             let projectNames = Dictionary(uniqueKeysWithValues: projects.map { ($0.id, $0.name) })
             let sampleDTOs = try await repository.listSamples(projectID: nil)
             var previews: [SamplePreview] = []
@@ -221,17 +261,44 @@ private final class ReportsDashboardViewModel: ObservableObject {
                     fallback: fallback
                 )
 
-                if let aiResults = try? await repository.listAIResults(sampleID: sampleDTO.id),
-                   let latestResult = aiResults.max(by: { $0.createdAt < $1.createdAt }) {
-                    preview = preview.applying(aiResult: latestResult)
+                do {
+                    let aiResults = try await repository.listAIResults(sampleID: sampleDTO.id)
+                    if let latestResult = aiResults.max(by: { $0.createdAt < $1.createdAt }) {
+                        preview = preview.applying(aiResult: latestResult)
+                    }
+                } catch {
+                    partialFailure = partialFailure
+                        ?? AppFailure.presenting(error, context: .reports)
+                }
+
+                do {
+                    let photos = try await repository.samplePhotos(sampleID: sampleDTO.id)
+                    preview = preview.applying(representativeImage: photos.representativeImage)
+                } catch {
+                    partialFailure = partialFailure
+                        ?? AppFailure.presenting(error, context: .reports)
                 }
 
                 previews.append(preview)
             }
 
+            cachedSamples = previews
             state = previews.isEmpty ? .empty : .loaded(previews)
+            refreshFailure = partialFailure
+        } catch is CancellationError {
+            if cachedSamples.isEmpty {
+                state = .idle
+            } else {
+                state = .loaded(cachedSamples)
+            }
         } catch {
-            state = .failed(error.localizedDescription)
+            let failure = AppFailure.presenting(error, context: .reports)
+            if cachedSamples.isEmpty {
+                state = .failed(failure)
+            } else {
+                state = .loaded(cachedSamples)
+                refreshFailure = failure
+            }
         }
     }
 }

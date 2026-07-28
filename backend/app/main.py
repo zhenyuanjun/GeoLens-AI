@@ -4,7 +4,8 @@ from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 import logging
 
-from fastapi import FastAPI
+from fastapi import FastAPI, Request
+from fastapi.responses import JSONResponse
 
 from app.api import ai_results, analysis, feedback, health, lab_results, projects, reports, sample_photos, samples
 from app.core.config import get_settings
@@ -37,6 +38,20 @@ def create_app(*, enable_demo_bootstrap: bool | None = None) -> FastAPI:
         yield
 
     app = FastAPI(title=settings.app_name, lifespan=lifespan)
+
+    @app.exception_handler(Exception)
+    async def unexpected_error_handler(request: Request, exc: Exception) -> JSONResponse:
+        logger.exception(
+            "Unhandled server error for %s %s",
+            request.method,
+            request.url.path,
+            exc_info=exc,
+        )
+        return JSONResponse(
+            status_code=500,
+            content={"detail": "The service could not complete this request. Try again later."},
+        )
+
     app.include_router(health.router)
     app.include_router(projects.router)
     app.include_router(samples.router)

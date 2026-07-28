@@ -10,6 +10,8 @@
 	<string>$(EXECUTABLE_NAME)</string>
 	<key>CFBundleIdentifier</key>
 	<string>$(PRODUCT_BUNDLE_IDENTIFIER)</string>
+	<key>CFBundleIconName</key>
+	<string>AppIcon</string>
 	<key>CFBundleInfoDictionaryVersion</key>
 	<string>6.0</string>
 	<key>CFBundleName</key>
@@ -32,11 +34,11 @@
 		<true/>
 	</dict>
 	<key>NSCameraUsageDescription</key>
-	<string>Capture rock and microscope photos for local scan sessions.</string>
+	<string>GeoLens AI uses the camera to photograph rock samples for analysis.</string>
 	<key>NSLocalNetworkUsageDescription</key>
-	<string>Connect to the GeoLens development backend on your local network for field observation analysis.</string>
+	<string>GeoLens AI connects to an analysis service on your local network when one is configured.</string>
 	<key>NSPhotoLibraryUsageDescription</key>
-	<string>Select field photos from your library for GeoLens scan analysis.</string>
+	<string>Choose rock or microscope photos from your library for analysis.</string>
 	<key>UIApplicationSceneManifest</key>
 	<dict>
 		<key>UIApplicationSupportsMultipleScenes</key>

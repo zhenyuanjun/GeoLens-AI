@@ -46,7 +46,9 @@ struct RemoteAIAnalyzer: AIAnalyzer {
             analyzedAt: response.updatedAt,
             summary: response.aiSummary ?? fallbackSummary(for: response),
             confidence: response.confidence ?? 0,
-            recommendation: response.recommendedAction ?? fallbackRecommendation(for: response),
+            recommendation: response.recommendedAction
+                ?? response.recommendedNextSteps?.first
+                ?? fallbackRecommendation(for: response),
             shouldSave: response.shouldKeepSample ?? shouldKeep(response),
             reason: reasoning(for: response, context: context),
             fieldObservation: response
@@ -56,7 +58,7 @@ struct RemoteAIAnalyzer: AIAnalyzer {
     private func formJSONString<T: Encodable>(from value: T) throws -> String {
         let data = try encoder.encode(value)
         guard let string = String(data: data, encoding: .utf8) else {
-            throw APIError.encodingFailed("Form JSON could not be encoded as UTF-8.")
+            throw APIError.encodingFailed
         }
         return string
     }
@@ -100,6 +102,14 @@ struct RemoteAIAnalyzer: AIAnalyzer {
     }
 
     private func reasoning(for observation: FieldObservation, context: AIAnalysisContext) -> String {
+        if let supportingEvidence = observation.supportingEvidence, !supportingEvidence.isEmpty {
+            return supportingEvidence.joined(separator: " ")
+        }
+
+        if let geologicalReasoning = observation.geologicalReasoning, !geologicalReasoning.isEmpty {
+            return geologicalReasoning.joined(separator: " ")
+        }
+
         var evidence: [String] = []
 
         if let texture = observation.texture, !texture.isEmpty {

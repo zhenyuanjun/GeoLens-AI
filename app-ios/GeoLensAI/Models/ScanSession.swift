@@ -5,7 +5,7 @@ enum ScanSessionStatus: Equatable {
     case empty
     case loading
     case ready
-    case error(String)
+    case error(AppFailure)
 }
 
 enum ScanSessionDraftState: String, Equatable {
@@ -88,8 +88,7 @@ struct ScanSession: Identifiable, Equatable {
 
     static func captured(
         image: StoredCapturedImage,
-        fieldObservation: FieldObservation,
-        sample: SamplePreview
+        fieldObservation: FieldObservation
     ) -> ScanSession {
         let metadata = image.captureMetadata
         let displayPhotoType = metadata.captureMode.title
@@ -101,22 +100,22 @@ struct ScanSession: Identifiable, Equatable {
             storedImage: image,
             fieldObservation: fieldObservation,
             captureMetadata: metadata,
-            scanType: "\(displayPhotoType) camera capture",
+            scanType: "\(displayPhotoType) photo",
             photoType: metadata.captureMode.samplePhotoType,
             source: image.source,
-            temporaryNotes: "Field photo captured locally on this device.",
-            aiFieldReadSummary: "Field photo captured. Run decision support before saving.",
+            temporaryNotes: "Photo captured on this device.",
+            aiFieldReadSummary: "Photo captured. Analyze it before saving.",
             suggestedMinerals: [],
             confidence: 0,
             recommendedNextStep: "Analyze this photo before deciding whether to save it.",
             aiAnalysisResult: nil,
             linkedSampleDraft: ScanSessionDraft(
                 sampleNumber: sampleNumber,
-                project: sample.project,
-                mineName: sample.mineName,
-                collector: sample.collector,
-                sampleType: sample.sampleType,
-                notes: "\(sample.notes)\n\nCapture note: \(metadata.captureMode.title) photo captured at \(metadata.timestamp.formatted(date: .abbreviated, time: .shortened)).",
+                project: "",
+                mineName: "",
+                collector: "",
+                sampleType: "",
+                notes: "Photo captured at \(metadata.timestamp.formatted(date: .abbreviated, time: .shortened)).",
                 state: .notStarted
             )
         )
@@ -124,7 +123,7 @@ struct ScanSession: Identifiable, Equatable {
 
     func applyingAIAnalysis(_ analysis: AIAnalysisResult) -> ScanSession {
         var updatedDraft = linkedSampleDraft
-        updatedDraft.notes = "\(linkedSampleDraft.notes)\n\nAI decision support: \(analysis.summary)\nRecommendation: \(analysis.recommendation)"
+        updatedDraft.notes = "\(linkedSampleDraft.notes)\n\nAI analysis: \(analysis.summary)\nRecommendation: \(analysis.recommendation)"
         let updatedObservation = analysis.fieldObservation ?? fieldObservation?.applyingAIAnalysis(analysis)
 
         return ScanSession(
@@ -152,6 +151,13 @@ final class ScanSessionStore: ObservableObject {
     @Published private(set) var status: ScanSessionStatus = .empty
     @Published private(set) var analysisStatus: AIAnalysisStatus = .idle
     @Published private(set) var currentSession: ScanSession?
+
+    private let analysisTimeoutSeconds: TimeInterval
+    private var activeAnalysisID: UUID?
+
+    init(analysisTimeoutSeconds: TimeInterval = 60) {
+        self.analysisTimeoutSeconds = analysisTimeoutSeconds
+    }
 
     var readySession: ScanSession? {
         guard case .ready = status else {
@@ -183,13 +189,11 @@ final class ScanSessionStore: ObservableObject {
 
     func startCapturedScan(
         image: StoredCapturedImage,
-        fieldObservation: FieldObservation,
-        sample: SamplePreview
+        fieldObservation: FieldObservation
     ) {
         currentSession = .captured(
             image: image,
-            fieldObservation: fieldObservation,
-            sample: sample
+            fieldObservation: fieldObservation
         )
         analysisStatus = .idle
         status = .ready
@@ -200,7 +204,9 @@ final class ScanSessionStore: ObservableObject {
         fieldObservationStore: FieldObservationStore
     ) async {
         guard let session = currentSession else {
-            analysisStatus = .failed("Capture a photo before running AI analysis.")
+            analysisStatus = .failed(
+                AppFailure(kind: .captureFailed, context: .analysis)
+            )
             return
         }
 
@@ -210,10 +216,18 @@ final class ScanSessionStore: ObservableObject {
         }
 
         guard let image = session.storedImage else {
-            analysisStatus = .failed("This scan does not have a captured photo to analyze.")
+            analysisStatus = .failed(
+                AppFailure(kind: .localStorageFailed, context: .analysis)
+            )
             return
         }
 
+        if case .analyzing = analysisStatus {
+            return
+        }
+
+        let analysisID = UUID()
+        activeAnalysisID = analysisID
         analysisStatus = .analyzing
 
         let context = AIAnalysisContext(
@@ -223,12 +237,20 @@ final class ScanSessionStore: ObservableObject {
         )
 
         do {
-            let result = try await analyzer.analyze(
-                image: image,
-                metadata: session.captureMetadata,
-                session: session,
-                context: context
-            )
+            let result = try await withTimeout(seconds: analysisTimeoutSeconds) {
+                try await analyzer.analyze(
+                    image: image,
+                    metadata: session.captureMetadata,
+                    session: session,
+                    context: context
+                )
+            }
+
+            guard activeAnalysisID == analysisID,
+                  currentSession?.scanID == session.scanID else {
+                return
+            }
+
             let updatedSession = session.applyingAIAnalysis(result)
             currentSession = updatedSession
             if let observation = updatedSession.fieldObservation {
@@ -236,8 +258,23 @@ final class ScanSessionStore: ObservableObject {
             }
             analysisStatus = .ready(result)
             status = .ready
+            activeAnalysisID = nil
+        } catch is CancellationError {
+            guard activeAnalysisID == analysisID,
+                  currentSession?.scanID == session.scanID else {
+                return
+            }
+            activeAnalysisID = nil
+            analysisStatus = .idle
         } catch {
-            analysisStatus = .failed(error.localizedDescription)
+            guard activeAnalysisID == analysisID,
+                  currentSession?.scanID == session.scanID else {
+                return
+            }
+            activeAnalysisID = nil
+            analysisStatus = .failed(
+                AppFailure.presenting(error, context: .analysis)
+            )
         }
     }
 
@@ -248,6 +285,7 @@ final class ScanSessionStore: ObservableObject {
     }
 
     func cancelSession() {
+        activeAnalysisID = nil
         currentSession = nil
         status = .empty
         analysisStatus = .idle
@@ -265,7 +303,9 @@ final class ScanSessionStore: ObservableObject {
 
     func setMockError() {
         currentSession = nil
-        status = .error("This photo could not be checked. Retake the frame and try again.")
+        status = .error(
+            AppFailure(kind: .captureFailed, context: .capture)
+        )
         analysisStatus = .idle
     }
 }

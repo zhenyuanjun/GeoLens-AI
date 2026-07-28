@@ -2,6 +2,7 @@ import SwiftUI
 
 struct AIWorkbenchView: View {
     @EnvironmentObject private var environment: AppEnvironment
+    @EnvironmentObject private var navigation: AppNavigation
     @EnvironmentObject private var scanSessionStore: ScanSessionStore
 
     var body: some View {
@@ -9,7 +10,7 @@ struct AIWorkbenchView: View {
             VStack(spacing: 18) {
                 PageHeader(
                     title: "Analysis",
-                    subtitle: "Analyze → Decide → Save",
+                    subtitle: "Review the photo, then choose what to do",
                     systemImage: "sparkles"
                 )
 
@@ -27,16 +28,22 @@ struct AIWorkbenchView: View {
     private var workbenchContent: some View {
         switch scanSessionStore.status {
         case .empty:
-            EmptyState(
-                title: "No scan to analyze",
-                message: "Analysis begins after a field photo is created in Scan. The active session will appear here automatically.",
-                systemImage: "sparkles.rectangle.stack"
-            )
+            VStack(spacing: 12) {
+                EmptyState(
+                    title: "No photo to analyze",
+                    message: "Go to Scan and take a photo or choose one from your library.",
+                    systemImage: "sparkles.rectangle.stack"
+                )
+
+                PrimaryButton(title: "Go to Scan", systemImage: "viewfinder") {
+                    navigation.selectedTab = .scan
+                }
+            }
         case .loading:
-            SectionBlock(title: "Analysis Queue", systemImage: "clock") {
+            SectionBlock(title: "Photo Analysis", systemImage: "clock") {
                 HStack(spacing: 10) {
                     ProgressView()
-                    Text("Preparing the active scan session")
+                    Text("Preparing your photo")
                         .font(.subheadline)
                         .foregroundStyle(.secondary)
                     Spacer()
@@ -44,26 +51,38 @@ struct AIWorkbenchView: View {
             }
         case .ready:
             if let session = scanSessionStore.readySession {
-                SectionBlock(title: "Active Scan Session", systemImage: "viewfinder") {
+                SectionBlock(title: "Current Photo", systemImage: "viewfinder") {
                     ActiveScanRow(session: session)
                 }
 
-                SectionBlock(title: "Analysis Queue", systemImage: "sparkles.rectangle.stack") {
+                SectionBlock(title: "Photo Analysis", systemImage: "sparkles.rectangle.stack") {
                     analysisQueueContent(session)
                 }
             } else {
-                EmptyState(
-                    title: "No scan to analyze",
-                    message: "Create a field photo in Scan. It will appear here when it is ready for analysis.",
-                    systemImage: "sparkles.rectangle.stack"
-                )
+                VStack(spacing: 12) {
+                    EmptyState(
+                        title: "No photo to analyze",
+                        message: "Go to Scan and take a photo or choose one from your library.",
+                        systemImage: "sparkles.rectangle.stack"
+                    )
+
+                    PrimaryButton(title: "Go to Scan", systemImage: "viewfinder") {
+                        navigation.selectedTab = .scan
+                    }
+                }
             }
-        case .error(let message):
-            EmptyState(
-                title: "Scan session unavailable",
-                message: "\(message) Return to Scan when you are ready to replace the field photo.",
-                systemImage: "exclamationmark.triangle"
-            )
+        case .error(let failure):
+            VStack(spacing: 12) {
+                EmptyState(
+                    title: failure.title,
+                    message: failure.displayMessage,
+                    systemImage: "exclamationmark.triangle"
+                )
+
+                PrimaryButton(title: "Back to Scan", systemImage: "viewfinder") {
+                    navigation.selectedTab = .scan
+                }
+            }
         }
     }
 
@@ -86,8 +105,8 @@ struct AIWorkbenchView: View {
             switch scanSessionStore.analysisStatus {
             case .idle:
                 InlineWorkbenchState(
-                    title: "Pending analysis",
-                    message: "This captured photo is ready for field decision support.",
+                    title: "Ready to analyze",
+                    message: "Start analysis to review visible features and get a suggested next step.",
                     systemImage: "clock"
                 )
 
@@ -96,7 +115,7 @@ struct AIWorkbenchView: View {
                 } label: {
                     WorkbenchActionLabel(
                         title: "Run Analysis",
-                        subtitle: "Check the active photo and prepare it for human review",
+                        subtitle: "Review visible features and prepare a recommendation",
                         systemImage: "sparkles"
                     )
                 }
@@ -107,7 +126,7 @@ struct AIWorkbenchView: View {
                     VStack(alignment: .leading, spacing: 3) {
                         Text("Analysis in progress")
                             .font(.subheadline.weight(.semibold))
-                        Text("Reviewing visible field evidence")
+                        Text("Reviewing visible features")
                             .font(.caption)
                             .foregroundStyle(.secondary)
                     }
@@ -126,14 +145,14 @@ struct AIWorkbenchView: View {
                     )
                 }
                 .buttonStyle(.plain)
-            case .failed(let message):
+            case .failed(let failure):
                 InlineWorkbenchState(
-                    title: "Analysis needs attention",
-                    message: message,
+                    title: failure.title,
+                    message: failure.displayMessage,
                     systemImage: "exclamationmark.triangle"
                 )
 
-                PrimaryButton(title: "Retry Analysis", systemImage: "arrow.clockwise") {
+                PrimaryButton(title: failure.primaryActionTitle, systemImage: "arrow.clockwise") {
                     Task {
                         await scanSessionStore.analyzeCurrentSession(
                             using: environment.makeAIAnalyzer(),
@@ -141,6 +160,15 @@ struct AIWorkbenchView: View {
                         )
                     }
                 }
+
+                Button {
+                    navigation.selectedTab = .scan
+                } label: {
+                    Label("Back to Scan", systemImage: "viewfinder")
+                        .font(.subheadline.weight(.semibold))
+                        .frame(maxWidth: .infinity)
+                }
+                .buttonStyle(.bordered)
             }
         }
     }
@@ -185,7 +213,7 @@ private struct DecisionSupportRow: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
             HStack {
-                Label("Ready for review", systemImage: "checkmark.seal.fill")
+                Label("Analysis complete", systemImage: "checkmark.seal.fill")
                     .font(.subheadline.weight(.semibold))
                     .foregroundStyle(result.shouldSave ? .teal : .orange)
 
@@ -233,7 +261,7 @@ private struct ActiveScanRow: View {
 
             Spacer()
 
-            Text(session.aiAnalysisResult == nil ? "Pending" : "Ready")
+            Text(session.aiAnalysisResult == nil ? "Not analyzed" : "Ready")
                 .font(.caption.weight(.semibold))
                 .foregroundStyle(session.aiAnalysisResult == nil ? .indigo : .teal)
                 .padding(.horizontal, 8)

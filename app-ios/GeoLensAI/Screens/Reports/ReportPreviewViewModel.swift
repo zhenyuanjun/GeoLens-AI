@@ -7,7 +7,7 @@ final class ReportPreviewViewModel: ObservableObject {
         case loading
         case loaded([ReportDTO])
         case empty
-        case failed(String)
+        case failed(AppFailure)
     }
 
     @Published private(set) var state: State = .idle
@@ -34,8 +34,12 @@ final class ReportPreviewViewModel: ObservableObject {
             let sortedReports = reports.sorted(by: { $0.createdAt > $1.createdAt })
 
             state = sortedReports.isEmpty ? .empty : .loaded(sortedReports)
+        } catch is CancellationError {
+            state = .idle
         } catch {
-            state = .failed(error.localizedDescription)
+            state = .failed(
+                AppFailure.presenting(error, context: .reports)
+            )
         }
     }
 }

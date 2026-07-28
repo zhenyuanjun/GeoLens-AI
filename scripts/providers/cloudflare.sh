@@ -39,6 +39,22 @@ cloudflare_detect_url() {
     detect_tunnel_url "$management_url" "$(cloudflare_log_file)" "$(cloudflare_console_log)"
 }
 
+cloudflare_reusable_tunnel_is_ready() {
+    local pid="$1"
+    local public_url="$2"
+    local management_url="$3"
+    local management_response=""
+    local management_detected_url=""
+
+    provider_pid_matches "$pid" "cloudflared tunnel" || return 1
+    cloudflare_url_is_valid "$public_url" || return 1
+    [[ -n "$management_url" ]] || return 1
+    cloudflare_management_is_ready "$management_url" || return 1
+    management_response="$(curl -fsS --connect-timeout 1 --max-time 2 "${management_url%/}/quicktunnel" 2>&1 || true)"
+    management_detected_url="$(tunnel_url_from_management_response "$management_response" || true)"
+    [[ "$management_detected_url" == "$public_url" ]]
+}
+
 provider_start() {
     local pid=""
     local public_url=""
@@ -57,11 +73,14 @@ provider_start() {
     pid="$(provider_get_field pid)"
     public_url="$(provider_get_field backend-url)"
     management_url="$(provider_get_field management-url)"
-    if provider_pid_matches "$pid" "cloudflared tunnel" \
-        && cloudflare_url_is_valid "$public_url" && [[ -n "$management_url" ]]; then
+    if cloudflare_reusable_tunnel_is_ready "$pid" "$public_url" "$management_url"; then
         provider_pass_message "Reusing $public_url (PID $pid)."
         provider_info "Exact provider command (reused): $(provider_get_field command)"
         return 0
+    elif provider_pid_matches "$pid" "cloudflared tunnel"; then
+        provider_warn "Saved Cloudflare tunnel PID $pid is not ready ($(provider_get_field management-status)); restarting it."
+        provider_terminate_pid "$pid" "stale Cloudflare Tunnel" || return 1
+        provider_set_field pid ""
     fi
 
     # Import the previous Cloudflare-only runtime once so ./dev.sh stop remains
@@ -70,8 +89,7 @@ provider_start() {
         pid="$(tr -cd '0-9' < "$GEOLENS_RUNTIME_DIR/tunnel.pid")"
         public_url="$(tr -d '[:space:]' < "$GEOLENS_RUNTIME_DIR/tunnel-url" 2>/dev/null || true)"
         management_url="$(tr -d '[:space:]' < "$GEOLENS_RUNTIME_DIR/tunnel-management-url" 2>/dev/null || true)"
-        if provider_pid_matches "$pid" "cloudflared tunnel" \
-            && cloudflare_url_is_valid "$public_url" && [[ -n "$management_url" ]]; then
+        if cloudflare_reusable_tunnel_is_ready "$pid" "$public_url" "$management_url"; then
             provider_set_field pid "$pid"
             provider_set_field management-url "$management_url"
             provider_set_urls "$public_url"
@@ -79,6 +97,11 @@ provider_start() {
             provider_pass_message "Imported existing $public_url (PID $pid)."
             provider_info "Exact provider command (imported): $(provider_get_field command)"
             return 0
+        elif provider_pid_matches "$pid" "cloudflared tunnel"; then
+            provider_warn "Legacy Cloudflare tunnel PID $pid is not ready ($(provider_get_field management-status)); restarting it."
+            provider_terminate_pid "$pid" "stale legacy Cloudflare Tunnel" || return 1
+            rm -f "$GEOLENS_RUNTIME_DIR/tunnel.pid" "$GEOLENS_RUNTIME_DIR/tunnel-url" \
+                "$GEOLENS_RUNTIME_DIR/tunnel-management-url"
         fi
     fi
 
@@ -130,13 +153,21 @@ provider_start() {
 cloudflare_management_is_ready() {
     local management_url="$1"
     local response=""
-    if ! response="$(curl -fsS --connect-timeout 1 --max-time 2 "${management_url%/}/ready" 2>&1)"; then
-        provider_set_field management-status "FAIL (${response//$'\n'/ })"
-        return 1
-    fi
-    provider_set_field management-status "$response"
-    printf '%s' "$response" | grep -Eq '"status"[[:space:]]*:[[:space:]]*200' \
-        && printf '%s' "$response" | grep -Eq '"readyConnections"[[:space:]]*:[[:space:]]*[1-9][0-9]*'
+    local deadline=$((SECONDS + PROVIDER_VALIDATION_TIMEOUT_SECONDS))
+
+    while [[ "$SECONDS" -lt "$deadline" ]]; do
+        if response="$(curl -fsS --connect-timeout 1 --max-time 2 "${management_url%/}/ready" 2>&1)"; then
+            provider_set_field management-status "$response"
+            if printf '%s' "$response" | grep -Eq '"status"[[:space:]]*:[[:space:]]*200' \
+                && printf '%s' "$response" | grep -Eq '"readyConnections"[[:space:]]*:[[:space:]]*[1-9][0-9]*'; then
+                return 0
+            fi
+        else
+            provider_set_field management-status "FAIL (${response//$'\n'/ })"
+        fi
+        sleep 0.5
+    done
+    return 1
 }
 
 provider_validate() {

@@ -4,7 +4,7 @@ enum AIAnalysisStatus: Equatable {
     case idle
     case analyzing
     case ready(AIAnalysisResult)
-    case failed(String)
+    case failed(AppFailure)
 }
 
 struct AIAnalysisResult: Identifiable, Equatable {

@@ -3,6 +3,8 @@ import Foundation
 enum ImageStorageError: LocalizedError {
     case applicationSupportUnavailable
     case missingImageFile(URL)
+    case imageTooLarge(byteCount: Int)
+    case unsupportedImageType(String)
 
     var errorDescription: String? {
         switch self {
@@ -10,11 +12,17 @@ enum ImageStorageError: LocalizedError {
             return "Application Support storage is unavailable."
         case .missingImageFile(let url):
             return "Stored image file is missing at \(url.lastPathComponent)."
+        case .imageTooLarge:
+            return "The image exceeds the supported size."
+        case .unsupportedImageType:
+            return "The image format is not supported."
         }
     }
 }
 
 struct ImageStorageService {
+    static let maximumImageByteCount = 15 * 1_024 * 1_024
+
     private let fileManager: FileManager
     private let rootDirectoryOverride: URL?
 
@@ -41,6 +49,14 @@ struct ImageStorageService {
     }
 
     func save(_ capturedImage: CapturedImage, metadata: CaptureMetadata) throws -> StoredCapturedImage {
+        guard capturedImage.imageData.count <= Self.maximumImageByteCount else {
+            throw ImageStorageError.imageTooLarge(byteCount: capturedImage.imageData.count)
+        }
+
+        guard Self.isSupportedImageType(capturedImage.imageUTType) else {
+            throw ImageStorageError.unsupportedImageType(capturedImage.imageUTType)
+        }
+
         let directory = try capturesDirectory()
         try fileManager.createDirectory(at: directory, withIntermediateDirectories: true)
 
@@ -106,6 +122,15 @@ struct ImageStorageService {
         }
 
         return "jpg"
+    }
+
+    private static func isSupportedImageType(_ utType: String) -> Bool {
+        let normalizedType = utType.lowercased()
+        return normalizedType.contains("jpeg")
+            || normalizedType.contains("jpg")
+            || normalizedType.contains("png")
+            || normalizedType.contains("heic")
+            || normalizedType.contains("heif")
     }
 }
 

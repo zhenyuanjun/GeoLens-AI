@@ -7,7 +7,7 @@ final class ProjectPickerViewModel: ObservableObject {
         case loading
         case loaded([ProjectDTO])
         case empty
-        case failed(String)
+        case failed(AppFailure)
     }
 
     @Published private(set) var state: State = .idle
@@ -26,8 +26,12 @@ final class ProjectPickerViewModel: ObservableObject {
         do {
             let projects = try await repository.listProjects()
             state = projects.isEmpty ? .empty : .loaded(projects)
+        } catch is CancellationError {
+            state = .idle
         } catch {
-            state = .failed(error.localizedDescription)
+            state = .failed(
+                AppFailure.presenting(error, context: .loading)
+            )
         }
     }
 }

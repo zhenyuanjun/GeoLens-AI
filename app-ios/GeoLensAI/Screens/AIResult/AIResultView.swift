@@ -7,13 +7,14 @@ struct AIResultView: View {
     @EnvironmentObject private var scanSessionStore: ScanSessionStore
 
     @State private var didDiscardPhoto = false
+    @State private var showDiscardConfirmation = false
 
     var body: some View {
         ScrollView {
             VStack(spacing: 16) {
                 PageHeader(
-                    title: "AI Validation",
-                    subtitle: "Human notes against AI field read",
+                    title: "Decision",
+                    subtitle: "Compare your notes with the AI observations",
                     systemImage: "sparkles"
                 )
 
@@ -29,6 +30,18 @@ struct AIResultView: View {
         .task {
             await analyzeIfNeeded()
         }
+        .confirmationDialog(
+            "Discard This Photo?",
+            isPresented: $showDiscardConfirmation,
+            titleVisibility: .visible
+        ) {
+            Button("Discard Photo", role: .destructive) {
+                discardPhoto()
+            }
+            Button("Cancel", role: .cancel) {}
+        } message: {
+            Text("This removes the current photo, analysis, and unsaved notes.")
+        }
     }
 
     @ViewBuilder
@@ -40,32 +53,32 @@ struct AIResultView: View {
 
             switch scanSessionStore.analysisStatus {
             case .idle, .analyzing:
-                SectionBlock(title: "Checking Photo", systemImage: "sparkles") {
+                SectionBlock(title: "Analyzing Photo", systemImage: "sparkles") {
                     HStack(spacing: 10) {
                         ProgressView()
-                        Text("Reviewing the captured frame")
+                        Text("Looking for visible geological features")
                             .font(.subheadline)
                             .foregroundStyle(.secondary)
                         Spacer()
                     }
 
-                    Text("Use this decision as field support. Lab verification remains the source for final assay decisions.")
+                    Text("Use this analysis as a guide. Confirm mineral identity or grade with laboratory testing.")
                         .font(.caption)
                         .foregroundStyle(.secondary)
                 }
             case .ready(let result):
                 validationSection(session, result: result)
                 nextStepSection(result)
-            case .failed(let message):
+            case .failed(let failure):
                 SectionBlock(title: "Analysis Issue", systemImage: "exclamationmark.triangle") {
                     DecisionBadge(
-                        title: "Could not analyze",
-                        message: message,
+                        title: failure.title,
+                        message: failure.displayMessage,
                         systemImage: "exclamationmark.triangle",
                         tint: .orange
                     )
 
-                    PrimaryButton(title: "Retry Analysis", systemImage: "arrow.clockwise") {
+                    PrimaryButton(title: failure.primaryActionTitle, systemImage: "arrow.clockwise") {
                         Task {
                             await scanSessionStore.analyzeCurrentSession(
                                 using: environment.makeAIAnalyzer(),
@@ -73,20 +86,27 @@ struct AIResultView: View {
                             )
                         }
                     }
+
+                    Button {
+                        retakePhoto()
+                    } label: {
+                        SecondaryActionLabel(title: "Retake Photo", systemImage: "camera.viewfinder")
+                    }
+                    .buttonStyle(.plain)
                 }
             }
         } else {
             SectionBlock(title: "No Photo", systemImage: "viewfinder") {
                 DecisionBadge(
-                    title: "Capture first",
-                    message: "Take a photo before running the local AI decision check.",
+                    title: "No photo to analyze",
+                    message: "Go to Scan and take a photo or choose one from your library.",
                     systemImage: "camera.viewfinder",
                     tint: .secondary
                 )
 
-                Text("Create or import the next field photo from the Scan tab.")
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
+                PrimaryButton(title: "Go to Scan", systemImage: "viewfinder") {
+                    returnToScan()
+                }
             }
         }
     }
@@ -98,7 +118,7 @@ struct AIResultView: View {
                 StoredPhotoPreview(storedImage: storedImage)
             }
 
-            CompactResultRow(label: "Mode", value: session.captureMetadata.captureMode.title)
+            CompactResultRow(label: "Photo type", value: session.captureMetadata.captureMode.title)
             if let magnification = session.captureMetadata.magnification {
                 CompactResultRow(label: "Magnification", value: magnification)
             }
@@ -109,7 +129,7 @@ struct AIResultView: View {
 
     @ViewBuilder
     private func validationSection(_ session: ScanSession, result: AIAnalysisResult) -> some View {
-        SectionBlock(title: "Validation", systemImage: "rectangle.split.2x1") {
+        SectionBlock(title: "Compare Observations", systemImage: "rectangle.split.2x1") {
             HumanAIComparisonView(
                 humanObservation: session.fieldObservation,
                 aiObservation: result.fieldObservation,
@@ -121,7 +141,7 @@ struct AIResultView: View {
             ValidationMetrics(result: result)
 
             DecisionBadge(
-                title: result.shouldSave ? "Keep sample" : "Insufficient evidence",
+                title: result.shouldSave ? "Save this sample" : "Retake recommended",
                 message: result.summary,
                 systemImage: result.shouldSave ? "tray.and.arrow.down" : "camera.viewfinder",
                 tint: result.shouldSave ? .teal : .orange
@@ -136,42 +156,42 @@ struct AIResultView: View {
                 NavigationLink {
                     NewSampleView()
                 } label: {
-                    PrimaryActionLabel(title: "Keep Sample", systemImage: "tray.and.arrow.down")
+                    PrimaryActionLabel(title: "Save Sample", systemImage: "tray.and.arrow.down")
                 }
                 .buttonStyle(.plain)
 
                 Button {
                     retakePhoto()
                 } label: {
-                    SecondaryActionLabel(title: "Retake", systemImage: "camera.viewfinder")
+                    SecondaryActionLabel(title: "Retake Photo", systemImage: "camera.viewfinder")
                 }
                 .buttonStyle(.plain)
 
                 Button(role: .destructive) {
-                    discardPhoto()
+                    showDiscardConfirmation = true
                 } label: {
-                    DestructiveActionLabel(title: "Discard", systemImage: "trash")
+                    DestructiveActionLabel(title: "Discard Photo", systemImage: "trash")
                 }
                 .buttonStyle(.plain)
             } else {
                 Button {
                     retakePhoto()
                 } label: {
-                    PrimaryActionLabel(title: "Retake", systemImage: "camera.viewfinder")
+                    PrimaryActionLabel(title: "Retake Photo", systemImage: "camera.viewfinder")
                 }
                 .buttonStyle(.plain)
 
                 NavigationLink {
                     NewSampleView()
                 } label: {
-                    SecondaryActionLabel(title: "Keep Sample", systemImage: "tray.and.arrow.down")
+                    SecondaryActionLabel(title: "Save Anyway", systemImage: "tray.and.arrow.down")
                 }
                 .buttonStyle(.plain)
 
                 Button(role: .destructive) {
-                    discardPhoto()
+                    showDiscardConfirmation = true
                 } label: {
-                    DestructiveActionLabel(title: "Discard", systemImage: "trash")
+                    DestructiveActionLabel(title: "Discard Photo", systemImage: "trash")
                 }
                 .buttonStyle(.plain)
             }
@@ -181,7 +201,7 @@ struct AIResultView: View {
             Button {
                 navigation.selectedTab = .reports
             } label: {
-                SecondaryActionLabel(title: "Open AI Report", systemImage: "doc.text.magnifyingglass")
+                SecondaryActionLabel(title: "View Full Report", systemImage: "doc.text.magnifyingglass")
             }
             .buttonStyle(.plain)
         }
@@ -296,7 +316,7 @@ private struct HumanAIComparisonView: View {
 
     private var humanPanel: some View {
         ObservationComparisonPanel(
-            title: "Human",
+            title: "Your notes",
             systemImage: "person",
             primaryText: humanNotes,
             details: humanDetails,
@@ -306,7 +326,7 @@ private struct HumanAIComparisonView: View {
 
     private var aiPanel: some View {
         ObservationComparisonPanel(
-            title: "AI",
+            title: "AI observations",
             systemImage: "sparkles",
             primaryText: result.summary,
             details: aiDetails,
@@ -317,7 +337,7 @@ private struct HumanAIComparisonView: View {
     private var humanNotes: String {
         guard let notes = humanObservation?.humanNotes.trimmingCharacters(in: .whitespacesAndNewlines),
               !notes.isEmpty else {
-            return "No human notes entered."
+            return "No notes added."
         }
 
         return notes
@@ -406,7 +426,7 @@ private struct ValidationMetrics: View {
                 Spacer()
 
                 CompactResultRow(
-                    label: "Should keep sample",
+                    label: "Save recommendation",
                     value: result.shouldSave ? "Yes" : "No"
                 )
             }

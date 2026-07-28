@@ -6,15 +6,26 @@ struct AIReport: Identifiable, Equatable {
     let title: String
     let sampleNumber: String?
     let source: String
-    let summary: [String]
+    let representativeImage: RepresentativeImage?
+    let executiveSummary: String
+    let disposition: AIReportDisposition
     let keyObservations: [AIReportBullet]
+    let geologicalReasoning: [AIReportBullet]
     let possibleMinerals: [AIReportMineral]
     let geologicalInterpretation: [AIReportBullet]
+    let alternativeHypotheses: [AIReportAlternativeHypothesis]
     let economicPotential: AIReportEconomicPotential
+    let uncertainty: String
     let recommendedNextSteps: [AIReportBullet]
     let recommendedAnalyticalMethods: [AIReportAnalyticalMethod]
     let confidence: AIReportConfidence
     let details: AIReportDetails
+}
+
+enum AIReportDisposition: String, Equatable {
+    case keep = "Keep"
+    case retake = "Retake"
+    case discard = "Discard"
 }
 
 struct AIReportBullet: Identifiable, Equatable {
@@ -27,6 +38,13 @@ struct AIReportMineral: Identifiable, Equatable {
     let name: String
     let likelihood: Double
     let basis: String
+
+    var id: String { name }
+}
+
+struct AIReportAlternativeHypothesis: Identifiable, Equatable {
+    let name: String
+    let explanation: String
 
     var id: String { name }
 }

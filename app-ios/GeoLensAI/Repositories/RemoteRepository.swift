@@ -34,11 +34,18 @@ final class RemoteRepository: GeoLensRepository {
             let photo: SamplePhotoDTO?
             if let storedImage = request.storedImage {
                 debugSubmission("Uploading linked image for sample \(sample.id.uuidString)")
-                photo = try await uploadPersistedImage(
-                    storedImage,
-                    observation: request.fieldObservation,
-                    sampleID: sample.id
-                )
+                do {
+                    photo = try await uploadPersistedImage(
+                        storedImage,
+                        observation: request.fieldObservation,
+                        sampleID: sample.id
+                    )
+                } catch {
+                    throw ContextualFailure(
+                        underlyingFailure: error,
+                        failureContext: .upload
+                    )
+                }
                 debugSubmission("Linked image upload succeeded for sample \(sample.id.uuidString)")
             } else {
                 photo = nil
@@ -68,16 +75,17 @@ final class RemoteRepository: GeoLensRepository {
             return SamplePersistenceResult(sample: sample, photo: photo, aiResult: aiResult)
         } catch {
             debugSubmission("Linked persistence failed for sample \(sample.id.uuidString): \(error.localizedDescription); deleting partial sample")
-            _ = try? await apiClient.send(
-                .deleteSample(sample.id),
-                responseType: EmptyResponse.self
-            )
+            try? await deleteSample(id: sample.id)
             throw error
         }
     }
 
     func getSample(sampleID: UUID) async throws -> SampleDTO {
         try await apiClient.send(.getSample(sampleID), responseType: SampleDTO.self)
+    }
+
+    func deleteSample(id: UUID) async throws {
+        _ = try await apiClient.send(.deleteSample(id), responseType: EmptyResponse.self)
     }
 
     func samplePhotos(sampleID: UUID) async throws -> [SamplePhotoDTO] {

@@ -8,8 +8,8 @@ struct HomeView: View {
         ScrollView {
             VStack(spacing: 18) {
                 PageHeader(
-                    title: "Field Mission",
-                    subtitle: "Mission control and next actions",
+                    title: "GeoLens AI",
+                    subtitle: "Photograph, analyze, and save a rock sample",
                     systemImage: "mountain.2"
                 )
 
@@ -28,8 +28,8 @@ struct HomeView: View {
                             navigation.selectedTab = .scan
                         } label: {
                             MissionRow(
-                                title: "Open capture workspace",
-                                subtitle: "Review or replace the current field photo in Scan",
+                                title: "View Current Photo",
+                                subtitle: "Review or replace the photo before continuing",
                                 systemImage: "viewfinder"
                             )
                         }
@@ -46,10 +46,10 @@ struct HomeView: View {
                 .padding(.horizontal)
 
                 LazyVGrid(columns: [GridItem(.flexible()), GridItem(.flexible())], spacing: 12) {
-                    QueueTile(value: activeScanCount, label: "Active scan", color: .teal, systemImage: "viewfinder")
-                    QueueTile(value: pendingAnalysisCount, label: "Pending analysis", color: .indigo, systemImage: "sparkles")
-                    QueueTile(value: reviewCount, label: "Needs review", color: .purple, systemImage: "checkmark.seal")
-                    QueueTile(value: pendingSaveCount, label: "Pending save", color: .orange, systemImage: "tray.and.arrow.down")
+                    QueueTile(value: activeScanCount, label: "Current photo", color: .teal, systemImage: "viewfinder")
+                    QueueTile(value: pendingAnalysisCount, label: "Ready to analyze", color: .indigo, systemImage: "sparkles")
+                    QueueTile(value: reviewCount, label: "Ready to review", color: .purple, systemImage: "checkmark.seal")
+                    QueueTile(value: pendingSaveCount, label: "Ready to save", color: .orange, systemImage: "tray.and.arrow.down")
                 }
                 .padding(.horizontal)
 
@@ -57,8 +57,8 @@ struct HomeView: View {
                     SettingsView()
                 } label: {
                     MissionRow(
-                        title: "Field setup",
-                        subtitle: "Capture defaults and output settings",
+                        title: "Field Setup",
+                        subtitle: "Review photo and measurement defaults",
                         systemImage: "slider.horizontal.3"
                     )
                 }
@@ -86,21 +86,21 @@ struct HomeView: View {
 
             if let result = session.aiAnalysisResult {
                 ActivityRow(
-                    title: "Decision support ready",
+                    title: "Analysis ready",
                     subtitle: result.shouldSave ? "Review the recommendation before saving." : "Review the recommendation before retaking or discarding.",
                     systemImage: "checkmark.seal"
                 )
             } else {
                 ActivityRow(
-                    title: "Analysis pending",
-                    subtitle: "The current photo is waiting in Analysis.",
+                    title: "Ready to analyze",
+                    subtitle: "Your current photo is waiting in Analysis.",
                     systemImage: "sparkles"
                 )
             }
         } else {
             ActivityRow(
-                title: "Ready for a field scan",
-                subtitle: "No active scan or analysis is waiting for review.",
+                title: "Ready to scan a sample",
+                subtitle: "Take a photo to begin.",
                 systemImage: "viewfinder"
             )
         }
@@ -138,12 +138,12 @@ private struct MissionHero: View {
         VStack(alignment: .leading, spacing: 14) {
             HStack(alignment: .top) {
                 VStack(alignment: .leading, spacing: 6) {
-                    Text("Today's field mission")
+                    Text("Your next step")
                         .font(.caption.weight(.semibold))
                         .foregroundStyle(.secondary)
                         .textCase(.uppercase)
 
-                    Text(hasActiveSession ? "Continue the current field read" : "Capture evidence, then decide")
+                    Text(hasActiveSession ? "Continue your sample" : "Start with a clear photo")
                         .font(.title2.bold())
                         .fixedSize(horizontal: false, vertical: true)
                 }
@@ -155,12 +155,12 @@ private struct MissionHero: View {
                     .foregroundStyle(.teal)
             }
 
-            Text("Use Scan for the field photo and Analysis for decision support. Save only the evidence that matters.")
+            Text("Take or choose a photo, review the AI observations, then decide whether to save the sample.")
                 .font(.subheadline)
                 .foregroundStyle(.secondary)
 
             MissionPill(
-                text: hasActiveSession ? "Session in progress" : "Ready to scan",
+                text: hasActiveSession ? "Sample in progress" : "Ready to scan",
                 systemImage: hasActiveSession ? "circle.fill" : "checkmark.circle"
             )
         }
@@ -178,11 +178,11 @@ private struct ScanActionCard: View {
                 .foregroundStyle(.teal)
 
             VStack(alignment: .leading, spacing: 4) {
-                Text("Start a Field Scan")
+                Text("Start Scan")
                     .font(.headline)
                     .foregroundStyle(.primary)
 
-                Text("Open the capture workspace")
+                Text("Take a photo or choose one from your library")
                     .font(.subheadline)
                     .foregroundStyle(.secondary)
             }

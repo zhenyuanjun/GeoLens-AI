@@ -68,6 +68,32 @@ assert_success '10/8 is recognized as private LAN' lan_ipv4_is_private '10.2.3.4
 assert_success '172.16/12 is recognized as private LAN' lan_ipv4_is_private '172.31.5.6'
 assert_success '192.168/16 is recognized as private LAN' lan_ipv4_is_private '192.168.1.10'
 
+FAKE_BIN_DIR="$TEST_TEMP_DIR/fake-bin"
+mkdir -p "$FAKE_BIN_DIR"
+cat > "$FAKE_BIN_DIR/ifconfig" <<'FAKE_IFCONFIG'
+#!/usr/bin/env bash
+cat <<'IFCONFIG_OUTPUT'
+en0: flags=8863<UP,BROADCAST,SMART,RUNNING,SIMPLEX,MULTICAST> mtu 1500
+	inet 100.110.76.83 netmask 0xfffffc00 broadcast 100.110.79.255
+	status: active
+bridge0: flags=8863<UP,BROADCAST,SMART,RUNNING,SIMPLEX,MULTICAST> mtu 1500
+	inet 192.168.64.1 netmask 0xffffff00 broadcast 192.168.64.255
+	status: active
+en1: flags=8863<UP,BROADCAST,SMART,RUNNING,SIMPLEX,MULTICAST> mtu 1500
+	inet 10.0.0.8 netmask 0xffffff00 broadcast 10.0.0.255
+	status: inactive
+IFCONFIG_OUTPUT
+FAKE_IFCONFIG
+chmod +x "$FAKE_BIN_DIR/ifconfig"
+assert_equal \
+    'LAN detection scans all active interfaces for RFC1918 IPv4 candidates' \
+    '192.168.64.1' \
+    "$(PATH="$FAKE_BIN_DIR:$PATH" GEOLENS_LAN_IP= GEOLENS_LAN_INTERFACE= lan_detect_address)"
+assert_equal \
+    'GEOLENS_LAN_IP overrides automatic LAN detection' \
+    '10.2.3.4' \
+    "$(PATH="$FAKE_BIN_DIR:$PATH" GEOLENS_LAN_IP=10.2.3.4 lan_detect_address)"
+
 assert_equal \
     'LANProvider publishes the first auto priority' \
     $'10\tlan\t1\t1\tLANProvider' \

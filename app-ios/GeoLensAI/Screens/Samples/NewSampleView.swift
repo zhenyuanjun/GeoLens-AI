@@ -1,6 +1,7 @@
 import SwiftUI
 
 struct NewSampleView: View {
+    @Environment(\.dismiss) private var dismiss
     @EnvironmentObject private var environment: AppEnvironment
     @EnvironmentObject private var navigation: AppNavigation
     @EnvironmentObject private var scanSessionStore: ScanSessionStore
@@ -22,7 +23,7 @@ struct NewSampleView: View {
             linkedScanSection
 
             Section {
-                Label("Prepare the sample record from this field decision.", systemImage: "tray.and.arrow.down")
+                Label("Confirm the details below, then save this sample.", systemImage: "tray.and.arrow.down")
                     .font(.subheadline)
                     .foregroundStyle(.secondary)
 
@@ -39,8 +40,8 @@ struct NewSampleView: View {
                     SaveValidationError(message: error)
                 }
 
-                TextField("Mine name", text: $saveSampleDraftStore.draft.mineName)
-                TextField("Collector", text: $saveSampleDraftStore.draft.collectorName)
+                TextField("Mine name (optional)", text: $saveSampleDraftStore.draft.mineName)
+                TextField("Collector (optional)", text: $saveSampleDraftStore.draft.collectorName)
 
                 Picker("Sample type", selection: $saveSampleDraftStore.draft.sampleType) {
                     Text("Select type").tag("")
@@ -54,10 +55,12 @@ struct NewSampleView: View {
                 }
             } header: {
                 Text("Save Sample")
+            } footer: {
+                Text("Required: sample number, project, and sample type.")
             }
 
             if let linkedScanSession = saveSampleDraftStore.draft.linkedScanSession {
-                Section("AI Decision") {
+                Section("Analysis Summary") {
                     Text(linkedScanSession.aiFieldReadSummary)
                         .font(.subheadline)
 
@@ -105,16 +108,16 @@ struct NewSampleView: View {
 
     @ViewBuilder
     private var nextStepSection: some View {
-        Section("Next Step") {
+        Section("Save") {
             switch submissionViewModel.state {
             case .idle:
                 if let submissionValidationMessage {
                     SaveValidationError(message: submissionValidationMessage)
                 }
 
-                keepSampleButton
+                saveSampleButton
 
-                Text("This creates the sample record and opens the saved sample detail.")
+                Text("Your photo, notes, and analysis will be saved with this sample.")
                     .font(.caption)
                     .foregroundStyle(.secondary)
                     .fixedSize(horizontal: false, vertical: true)
@@ -141,16 +144,30 @@ struct NewSampleView: View {
                         .font(.subheadline.weight(.semibold))
                         .foregroundStyle(.green)
                 }
-            case .failed(let message):
-                SaveValidationError(message: "Could not save sample: \(message)")
-                keepSampleButton
+            case .failed(let failure):
+                SaveValidationError(message: failure.displayMessage)
+
+                PrimaryButton(title: failure.primaryActionTitle, systemImage: "arrow.clockwise") {
+                    Task {
+                        await keepSample()
+                    }
+                }
+
+                Button {
+                    dismiss()
+                } label: {
+                    Label("Back to Analysis", systemImage: "chevron.backward")
+                        .font(.subheadline.weight(.semibold))
+                        .frame(maxWidth: .infinity)
+                }
+                .buttonStyle(.bordered)
             }
         }
     }
 
-    private var keepSampleButton: some View {
-        PrimaryButton(title: "Keep Sample", systemImage: "checkmark.seal") {
-            debugSubmission("Keep Sample tapped")
+    private var saveSampleButton: some View {
+        PrimaryButton(title: "Save Sample", systemImage: "checkmark.seal") {
+            debugSubmission("Save Sample tapped")
 
             Task {
                 await keepSample()
@@ -176,12 +193,10 @@ struct NewSampleView: View {
                 }
             }
         case .empty:
-            Label("No projects available. Select or sync a project before keeping this sample.", systemImage: "folder.badge.questionmark")
-                .font(.subheadline)
-                .foregroundStyle(.secondary)
-        case .failed(let message):
             VStack(alignment: .leading, spacing: 8) {
-                SaveValidationError(message: "Could not load projects: \(message)")
+                Label("No projects are available yet. Try again, or ask your workspace owner to add one.", systemImage: "folder.badge.questionmark")
+                    .font(.subheadline)
+                    .foregroundStyle(.secondary)
 
                 Button {
                     Task {
@@ -189,7 +204,20 @@ struct NewSampleView: View {
                         resolveDraftProjectIfNeeded()
                     }
                 } label: {
-                    Label("Retry projects", systemImage: "arrow.clockwise")
+                    Label("Try Again", systemImage: "arrow.clockwise")
+                }
+            }
+        case .failed(let failure):
+            VStack(alignment: .leading, spacing: 8) {
+                SaveValidationError(message: failure.displayMessage)
+
+                Button {
+                    Task {
+                        await projectPickerViewModel.loadProjects(repository: environment.repository)
+                        resolveDraftProjectIfNeeded()
+                    }
+                } label: {
+                    Label("Try Again", systemImage: "arrow.clockwise")
                 }
             }
         }
@@ -199,9 +227,8 @@ struct NewSampleView: View {
     private var linkedScanSection: some View {
         if let linkedScanSession = saveSampleDraftStore.draft.linkedScanSession {
             Section("Captured Photo") {
-                SaveDraftRow(label: "Photo ID", value: String(linkedScanSession.scanID.uuidString.prefix(8)))
                 SaveDraftRow(label: "Captured", value: linkedScanSession.capturedAt.formatted(date: .abbreviated, time: .shortened))
-                SaveDraftRow(label: "Mode", value: linkedScanSession.photoType.capitalized)
+                SaveDraftRow(label: "Photo type", value: linkedScanSession.photoType.capitalized)
                 SaveDraftRow(label: "Source", value: linkedScanSession.source)
             }
         } else {
@@ -223,23 +250,23 @@ struct NewSampleView: View {
 
     @ViewBuilder
     private var fieldPreviewSection: some View {
-        Section("Field Preview") {
+        Section("Save Preview") {
             if let preview = saveSampleDraftStore.payloadPreview {
                 SaveDraftRow(label: "Sample summary", value: draftSummary)
 
                 if let linkedScanSession = saveSampleDraftStore.draft.linkedScanSession {
-                    SaveDraftRow(label: "Photo", value: "\(String(linkedScanSession.scanID.uuidString.prefix(8))) • \(linkedScanSession.photoType.capitalized)")
+                    SaveDraftRow(label: "Photo", value: linkedScanSession.photoType.capitalized)
                     SaveDraftRow(label: "Recommended next step", value: linkedScanSession.recommendedNextStep)
                 }
 
-                SaveDraftRow(label: "Field queue", value: preview.projectDisplayName)
+                SaveDraftRow(label: "Project", value: preview.projectDisplayName)
 
-                Text("This record stays in the field workspace until syncing is added.")
+                Text("Your photo and analysis will be saved with this sample.")
                     .font(.caption)
                     .foregroundStyle(.secondary)
                     .fixedSize(horizontal: false, vertical: true)
             } else {
-                Label("Complete the required fields, then keep the sample.", systemImage: "doc.text.magnifyingglass")
+                Label("Complete the required fields to save this sample.", systemImage: "doc.text.magnifyingglass")
                     .font(.subheadline)
                     .foregroundStyle(.secondary)
             }
@@ -345,11 +372,11 @@ struct NewSampleView: View {
             case .idle, .loading:
                 messages.append("Projects are still loading. Wait for a project to become available, then try again.")
             case .empty:
-                messages.append("No backend projects are available. Create or sync a project before keeping this sample.")
-            case .failed(let message):
-                messages.append("Projects could not be loaded: \(message)")
+                messages.append("No projects are available yet. Try again, or ask your workspace owner to add one.")
+            case .failed(let failure):
+                messages.append(failure.displayMessage)
             case .loaded:
-                messages.append("Select a project before keeping this sample.")
+                messages.append("Select a project before saving this sample.")
             }
         }
 
@@ -357,7 +384,7 @@ struct NewSampleView: View {
         messages.append(contentsOf: remainingFields.compactMap { saveSampleDraftStore.validationErrors[$0] })
 
         return messages.isEmpty
-            ? "Complete the required fields before keeping this sample."
+            ? "Complete the required fields before saving this sample."
             : messages.joined(separator: " ")
     }
 
@@ -396,12 +423,13 @@ struct NewSampleView: View {
             status: sample.status.capitalized,
             location: "Location not recorded",
             notes: draft.notes.isEmpty ? "No field notes recorded." : draft.notes,
-            texture: linkedScanSession?.aiFieldReadSummary ?? "AI field read saved with sample.",
+            texture: linkedScanSession?.aiFieldReadSummary ?? "AI analysis saved with sample.",
             grainSize: "Pending",
             recommendation: linkedScanSession?.recommendedNextStep ?? "Review saved sample.",
             economicPotential: "Pending",
             confidence: linkedScanSession?.confidence ?? 0,
-            minerals: []
+            minerals: [],
+            representativeImage: linkedScanSession?.storedImage.map(RepresentativeImage.init(storedImage:))
         )
 
         return SamplePreview(dto: sample, fallback: fallback)
@@ -419,7 +447,7 @@ private struct SampleSaveCompletionPanel: View {
                 .font(.subheadline.weight(.semibold))
                 .foregroundStyle(.green)
 
-            Text("\(sample.sampleNumber) is now in the field sample archive.")
+            Text("\(sample.sampleNumber) is now available in Saved Samples.")
                 .font(.caption)
                 .foregroundStyle(.secondary)
                 .fixedSize(horizontal: false, vertical: true)
@@ -471,11 +499,11 @@ private struct SaveDraftStatusPanel: View {
         case .empty:
             return "Not started"
         case .editing:
-            return "Field notes"
+            return "Details in progress"
         case .review:
-            return "Checked"
+            return "Ready to save"
         case .ready:
-            return "Kept"
+            return "Ready to save"
         case .error:
             return "Needs attention"
         }
@@ -486,11 +514,11 @@ private struct SaveDraftStatusPanel: View {
         case .empty:
             return "Start from a captured photo or enter sample details manually."
         case .editing:
-            return "Fill the field notes before keeping this sample."
+            return "Complete the required details before saving."
         case .review:
-            return "The field record has enough detail to keep."
+            return "The required details are complete."
         case .ready:
-            return "This sample is kept in the field workspace."
+            return "The required details are complete."
         case .error(let message):
             return message
         }

@@ -1,5 +1,4 @@
 import SwiftUI
-import UIKit
 
 struct SampleDetailView: View {
     @Environment(\.dismiss) private var dismiss
@@ -21,9 +20,16 @@ struct SampleDetailView: View {
 
         ScrollView {
             VStack(spacing: 16) {
+                RepresentativeImageView(
+                    image: displaySample.representativeImage,
+                    height: 248,
+                    cornerRadius: 14
+                )
+                .padding(.horizontal)
+
                 PageHeader(
                     title: "Saved Sample \(displaySample.sampleNumber)",
-                    subtitle: "Created from field scan • \(displaySample.status)",
+                    subtitle: "\(displaySample.project) • \(displaySample.status)",
                     systemImage: "tray.full"
                 )
 
@@ -34,12 +40,6 @@ struct SampleDetailView: View {
                 statusBanner
 
                 VStack(spacing: 12) {
-                    SectionBlock(title: "Scan Context", systemImage: "viewfinder") {
-                        DetailRow(label: "Origin", value: "Rock / microscope scan")
-                        DetailRow(label: "Decision", value: displaySample.recommendation)
-                        DetailRow(label: "Potential", value: displaySample.economicPotential)
-                    }
-
                     SectionBlock(title: "Overview", systemImage: "list.bullet.rectangle") {
                         DetailRow(label: "Project", value: displaySample.project)
                         DetailRow(label: "Mine", value: displaySample.mineName)
@@ -51,16 +51,24 @@ struct SampleDetailView: View {
                             .foregroundStyle(.secondary)
                     }
 
-                    SectionBlock(title: "Photos", systemImage: "photo.on.rectangle") {
-                        photosContent(detail.photos)
-                    }
-
-                    SectionBlock(title: "Observation", systemImage: "eye") {
+                    SectionBlock(title: "Field Observations", systemImage: "eye") {
                         observationContent(detail.observation)
                     }
 
-                    SectionBlock(title: "AI Field Read", systemImage: "sparkles") {
+                    SectionBlock(title: "AI Analysis", systemImage: "sparkles") {
                         aiResultContent(detail)
+                    }
+
+                    if detail.photos.count > 1 {
+                        SectionBlock(title: "Additional Photos", systemImage: "photo.on.rectangle") {
+                            photosContent(Array(detail.photos.dropFirst()))
+                        }
+                    }
+
+                    SectionBlock(title: "Decision Summary", systemImage: "viewfinder") {
+                        DetailRow(label: "Origin", value: "Rock / microscope scan")
+                        DetailRow(label: "Decision", value: displaySample.recommendation)
+                        DetailRow(label: "Potential", value: displaySample.economicPotential)
                     }
 
                     SectionBlock(title: "Lab Result", systemImage: "testtube.2") {
@@ -125,17 +133,17 @@ struct SampleDetailView: View {
             EmptyView()
         case .empty:
             EmptyView()
-        case .failed(let message):
+        case .failed(let failure):
             VStack(alignment: .leading, spacing: 10) {
-                Label("Could not load latest detail", systemImage: "exclamationmark.triangle")
+                Label(failure.title, systemImage: "exclamationmark.triangle")
                     .font(.subheadline.weight(.semibold))
                     .foregroundStyle(.orange)
 
-                Text(message)
+                Text(failure.displayMessage)
                     .font(.caption)
                     .foregroundStyle(.secondary)
 
-                PrimaryButton(title: "Retry", systemImage: "arrow.clockwise") {
+                PrimaryButton(title: "Try Again", systemImage: "arrow.clockwise") {
                     Task {
                         await viewModel.load(
                             repository: environment.repository,
@@ -150,40 +158,23 @@ struct SampleDetailView: View {
 
     @ViewBuilder
     private func photosContent(_ photos: [SamplePhotoDTO]) -> some View {
-        if photos.isEmpty {
-            InlineEmptyState(
-                title: "No photos",
-                message: "Photos will appear here once they are attached to this sample.",
-                systemImage: "photo"
-            )
-        } else {
-            HStack(spacing: 10) {
-                ForEach(Array(photos.prefix(3))) { photo in
-                    SamplePhotoPreview(
-                        imageURL: resolvedImageURL(for: photo),
-                        label: photo.photoType.capitalized,
-                        detail: photo.magnification ?? photo.lightingType ?? photo.captureDevice
+        HStack(spacing: 10) {
+            ForEach(Array(photos.prefix(3))) { photo in
+                VStack(alignment: .leading, spacing: 4) {
+                    RepresentativeImageView(
+                        image: RepresentativeImage(photo: photo),
+                        height: 88,
+                        preferThumbnail: true,
+                        cornerRadius: 10
                     )
+
+                    Text(photo.photoType.capitalized)
+                        .font(.caption2.weight(.semibold))
+                        .lineLimit(1)
                 }
+                .frame(maxWidth: .infinity)
             }
         }
-    }
-
-    private func resolvedImageURL(for photo: SamplePhotoDTO) -> URL? {
-        let reference = [photo.thumbnailURL, photo.imageURL]
-            .compactMap { $0?.trimmingCharacters(in: .whitespacesAndNewlines) }
-            .first(where: { !$0.isEmpty })
-
-        guard let reference,
-              let url = URL(string: reference) else {
-            return nil
-        }
-
-        if url.scheme != nil {
-            return url
-        }
-
-        return URL(string: reference, relativeTo: environment.configuration.backendBaseURL)?.absoluteURL
     }
 
     @ViewBuilder
@@ -191,13 +182,20 @@ struct SampleDetailView: View {
         if let observation {
             DetailRow(label: "Surface", value: surfaceSummary(observation))
             DetailRow(label: "Texture", value: observation.texture ?? "Not recorded")
+            DetailRow(label: "Grain size", value: observation.grainSize ?? observation.grainVisibility ?? "Not recorded")
+            DetailRow(label: "Color", value: observation.dominantColors.isEmpty ? "Not recorded" : observation.dominantColors.joined(separator: ", "))
             DetailRow(label: "Particles", value: boolText(observation.reflectiveParticles))
-            DetailRow(label: "AI Summary", value: observation.aiSummary ?? "Not available")
-            DetailRow(label: "Action", value: observation.recommendedAction ?? "Not available")
+            DetailRow(label: "Veins", value: boolText(observation.veinsVisible))
+            DetailRow(label: "Fractures", value: boolText(observation.fracturesVisible))
+            DetailRow(label: "Boundaries", value: boolText(observation.crystalBoundariesVisible))
+
+            if !observation.humanNotes.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+                DetailRow(label: "Field notes", value: observation.humanNotes)
+            }
         } else {
             InlineEmptyState(
-                title: "No observation",
-                message: "Field observations appear here after a captured analysis is saved.",
+                title: "No observations saved",
+                message: "This sample does not have saved field observations.",
                 systemImage: "eye"
             )
         }
@@ -218,8 +216,8 @@ struct SampleDetailView: View {
             }
         } else {
             InlineEmptyState(
-                title: "No AI results",
-                message: "No decision-support result was saved with this sample.",
+                title: "No analysis saved",
+                message: "This sample was saved without an AI analysis.",
                 systemImage: "sparkles"
             )
         }
@@ -241,7 +239,7 @@ struct SampleDetailView: View {
         } else {
             InlineEmptyState(
                 title: "No lab results",
-                message: "Assay or verification data will appear here when available.",
+                message: "No lab results have been added. Use the AI findings as preliminary guidance only.",
                 systemImage: "testtube.2"
             )
         }
@@ -302,100 +300,6 @@ private struct DetailRow: View {
                 .multilineTextAlignment(.leading)
                 .frame(maxWidth: .infinity, alignment: .leading)
         }
-    }
-}
-
-private struct SamplePhotoPreview: View {
-    let imageURL: URL?
-    let label: String
-    let detail: String?
-
-    init(imageURL: URL?, label: String, detail: String? = nil) {
-        self.imageURL = imageURL
-        self.label = label
-        self.detail = detail
-    }
-
-    var body: some View {
-        ZStack(alignment: .bottomLeading) {
-            imageContent
-
-            LinearGradient(
-                colors: [.clear, .black.opacity(0.72)],
-                startPoint: .center,
-                endPoint: .bottom
-            )
-
-            VStack(alignment: .leading, spacing: 1) {
-                Text(label)
-                    .font(.caption.weight(.semibold))
-                    .lineLimit(1)
-
-                if let detail {
-                    Text(detail)
-                        .font(.caption2)
-                        .lineLimit(1)
-                }
-            }
-            .foregroundStyle(.white)
-            .padding(8)
-        }
-        .frame(maxWidth: .infinity)
-        .frame(height: 88)
-        .background(Color(.tertiarySystemBackground), in: RoundedRectangle(cornerRadius: 10))
-        .clipShape(RoundedRectangle(cornerRadius: 10))
-        .accessibilityElement(children: .ignore)
-        .accessibilityLabel("\(label) sample photo")
-        .accessibilityValue(detail ?? "")
-    }
-
-    @ViewBuilder
-    private var imageContent: some View {
-        if let imageURL, imageURL.isFileURL {
-            if let image = UIImage(contentsOfFile: imageURL.path) {
-                previewImage(Image(uiImage: image))
-            } else {
-                unavailableImage
-            }
-        } else if let imageURL,
-                  let scheme = imageURL.scheme?.lowercased(),
-                  scheme == "http" || scheme == "https" {
-            AsyncImage(url: imageURL) { phase in
-                switch phase {
-                case .empty:
-                    ProgressView()
-                        .frame(maxWidth: .infinity, maxHeight: .infinity)
-                case .success(let image):
-                    previewImage(image)
-                case .failure:
-                    unavailableImage
-                @unknown default:
-                    unavailableImage
-                }
-            }
-        } else {
-            unavailableImage
-        }
-    }
-
-    private func previewImage(_ image: Image) -> some View {
-        image
-            .resizable()
-            .scaledToFill()
-            .frame(maxWidth: .infinity, maxHeight: .infinity)
-            .clipped()
-    }
-
-    private var unavailableImage: some View {
-        VStack(spacing: 4) {
-            Image(systemName: "photo.badge.exclamationmark")
-                .font(.title3)
-
-            Text("Image unavailable")
-                .font(.caption2)
-        }
-        .foregroundStyle(.secondary)
-        .frame(maxWidth: .infinity, maxHeight: .infinity)
     }
 }
 

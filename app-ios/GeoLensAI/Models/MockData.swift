@@ -51,6 +51,8 @@ struct SamplePreview: Identifiable, Hashable {
     let economicPotential: String
     let confidence: Double
     let minerals: [MineralPrediction]
+    let representativeImage: RepresentativeImage?
+    let fieldObservation: FieldObservation?
 
     init(
         id: UUID = UUID(),
@@ -67,7 +69,9 @@ struct SamplePreview: Identifiable, Hashable {
         recommendation: String,
         economicPotential: String,
         confidence: Double,
-        minerals: [MineralPrediction]
+        minerals: [MineralPrediction],
+        representativeImage: RepresentativeImage? = nil,
+        fieldObservation: FieldObservation? = nil
     ) {
         self.id = id
         self.sampleNumber = sampleNumber
@@ -84,6 +88,8 @@ struct SamplePreview: Identifiable, Hashable {
         self.economicPotential = economicPotential
         self.confidence = confidence
         self.minerals = minerals
+        self.representativeImage = representativeImage
+        self.fieldObservation = fieldObservation
     }
 }
 
@@ -108,7 +114,9 @@ extension SamplePreview {
             recommendation: fallback?.recommendation ?? "Run or review AI analysis for decision support.",
             economicPotential: fallback?.economicPotential ?? "Pending",
             confidence: fallback?.confidence ?? 0,
-            minerals: fallback?.minerals ?? []
+            minerals: fallback?.minerals ?? [],
+            representativeImage: fallback?.representativeImage,
+            fieldObservation: fallback?.fieldObservation
         )
     }
 
@@ -128,7 +136,31 @@ extension SamplePreview {
             recommendation: aiResult.recommendation ?? recommendation,
             economicPotential: aiResult.economicPotential?.capitalized ?? economicPotential,
             confidence: aiResult.confidenceScore.map(Self.double) ?? confidence,
-            minerals: MineralPrediction.predictions(from: aiResult.mineralsJSON, fallback: minerals)
+            minerals: MineralPrediction.predictions(from: aiResult.mineralsJSON, fallback: minerals),
+            representativeImage: representativeImage,
+            fieldObservation: aiResult.fieldObservation ?? fieldObservation
+        )
+    }
+
+    func applying(representativeImage: RepresentativeImage?) -> SamplePreview {
+        SamplePreview(
+            id: id,
+            sampleNumber: sampleNumber,
+            project: project,
+            mineName: mineName,
+            collector: collector,
+            sampleType: sampleType,
+            status: status,
+            location: location,
+            notes: notes,
+            texture: texture,
+            grainSize: grainSize,
+            recommendation: recommendation,
+            economicPotential: economicPotential,
+            confidence: confidence,
+            minerals: minerals,
+            representativeImage: representativeImage,
+            fieldObservation: fieldObservation
         )
     }
 
