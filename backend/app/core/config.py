@@ -11,6 +11,7 @@ class Settings(BaseSettings):
     app_name: str = "GeoLens AI API"
     database_url: str = "postgresql+psycopg://geolens:geolens@localhost:5432/geolens"
     sample_image_root: str = "data/sample-images"
+    cors_allowed_origins: str = ""
     app_env: str = Field(
         default="development",
         validation_alias=AliasChoices("APP_ENV", "ENVIRONMENT", "FASTAPI_ENV"),
@@ -23,6 +24,10 @@ class Settings(BaseSettings):
     def demo_bootstrap_enabled(self) -> bool:
         environment = self.app_env.strip().lower()
         return self.bootstrap_demo_data and environment in DEMO_BOOTSTRAP_ENVIRONMENTS
+
+    @property
+    def cors_origins(self) -> list[str]:
+        return [origin.strip() for origin in self.cors_allowed_origins.split(",") if origin.strip()]
 
 
 @lru_cache
