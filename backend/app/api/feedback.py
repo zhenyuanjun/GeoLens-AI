@@ -14,6 +14,7 @@ from app.api.openapi_responses import (
     not_found_response,
 )
 from app.db.session import get_db
+from app.api.auth import get_current_user, require_sample_access
 from app.models.ai_result import AIResult
 from app.models.feedback import Feedback
 from app.models.sample import Sample
@@ -34,12 +35,8 @@ router = APIRouter(tags=["feedback"])
         **VALIDATION_ERROR_RESPONSE,
     },
 )
-def create_feedback(id: UUID, payload: FeedbackCreate, db: Session = Depends(get_db)) -> Feedback:
-    if db.get(Sample, id) is None:
-        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Sample not found")
-
-    if db.get(User, payload.created_by) is None:
-        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="User not found")
+def create_feedback(id: UUID, payload: FeedbackCreate, db: Session = Depends(get_db), current_user=Depends(get_current_user)) -> Feedback:
+    require_sample_access(db, id, current_user)
 
     if payload.ai_result_id is not None:
         ai_result = db.get(AIResult, payload.ai_result_id)
@@ -51,7 +48,8 @@ def create_feedback(id: UUID, payload: FeedbackCreate, db: Session = Depends(get
                 detail="AI result does not belong to sample",
             )
 
-    feedback = Feedback(sample_id=id, **payload.model_dump())
+    values = payload.model_dump(exclude={"created_by"})
+    feedback = Feedback(sample_id=id, created_by=current_user.id, **values)
     db.add(feedback)
     db.commit()
     db.refresh(feedback)
@@ -63,9 +61,8 @@ def create_feedback(id: UUID, payload: FeedbackCreate, db: Session = Depends(get
     response_model=list[FeedbackRead],
     responses={**OK_RESPONSE, **not_found_response("Sample not found"), **VALIDATION_ERROR_RESPONSE},
 )
-def list_feedback(id: UUID, db: Session = Depends(get_db)) -> list[Feedback]:
-    if db.get(Sample, id) is None:
-        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Sample not found")
+def list_feedback(id: UUID, db: Session = Depends(get_db), current_user=Depends(get_current_user)) -> list[Feedback]:
+    require_sample_access(db, id, current_user)
 
     statement = select(Feedback).where(Feedback.sample_id == id).order_by(Feedback.created_at.desc())
     return list(db.scalars(statement))

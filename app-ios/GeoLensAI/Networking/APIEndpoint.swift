@@ -9,6 +9,14 @@ enum HTTPMethod: String {
 
 enum APIEndpoint {
     case health
+    case appConfig
+    case authMe
+    case authApple
+    case deleteAccount
+    case usageMe
+    case subscriptionMe
+    case activateSubscription
+    case restoreSubscription
     case listProjects
     case createProject
     case getProject(UUID)
@@ -36,17 +44,17 @@ enum APIEndpoint {
 
     var method: HTTPMethod {
         switch self {
-        case .health, .listProjects, .getProject, .listSamples, .getSample,
+        case .health, .appConfig, .authMe, .usageMe, .subscriptionMe, .listProjects, .getProject, .listSamples, .getSample,
              .listSamplePhotos, .listAIResults, .listReports, .listLabResults,
              .listFeedback:
             return .get
-        case .createProject, .createSample, .createSamplePhoto, .uploadSamplePhoto, .analyzeSample,
+        case .authApple, .activateSubscription, .restoreSubscription, .createProject, .createSample, .createSamplePhoto, .uploadSamplePhoto, .analyzeSample,
              .analyzeFieldObservation,
              .createAIResult, .createReport, .createLabResult, .createFeedback:
             return .post
         case .updateProject, .updateSample:
             return .patch
-        case .deleteProject, .deleteSample, .deletePhoto:
+        case .deleteAccount, .deleteProject, .deleteSample, .deletePhoto:
             return .delete
         }
     }
@@ -55,6 +63,22 @@ enum APIEndpoint {
         switch self {
         case .health:
             return "/health"
+        case .appConfig:
+            return "/config"
+        case .authMe:
+            return "/auth/me"
+        case .authApple:
+            return "/auth/apple"
+        case .deleteAccount:
+            return "/auth/me"
+        case .usageMe:
+            return "/usage/me"
+        case .subscriptionMe:
+            return "/subscriptions/me"
+        case .activateSubscription:
+            return "/subscriptions/activate"
+        case .restoreSubscription:
+            return "/subscriptions/restore"
         case .listProjects, .createProject:
             return "/projects"
         case .getProject(let id), .updateProject(let id), .deleteProject(let id):

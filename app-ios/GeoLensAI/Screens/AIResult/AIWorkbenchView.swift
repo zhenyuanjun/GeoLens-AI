@@ -41,13 +41,7 @@ struct AIWorkbenchView: View {
             }
         case .loading:
             SectionBlock(title: "Photo Analysis", systemImage: "clock") {
-                HStack(spacing: 10) {
-                    ProgressView()
-                    Text("Preparing your photo")
-                        .font(.subheadline)
-                        .foregroundStyle(.secondary)
-                    Spacer()
-                }
+                LoadingState(message: "Preparing your photo")
             }
         case .ready:
             if let session = scanSessionStore.readySession {
@@ -121,17 +115,7 @@ struct AIWorkbenchView: View {
                 }
                 .buttonStyle(.plain)
             case .analyzing:
-                HStack(spacing: 10) {
-                    ProgressView()
-                    VStack(alignment: .leading, spacing: 3) {
-                        Text("Analysis in progress")
-                            .font(.subheadline.weight(.semibold))
-                        Text("Reviewing visible features")
-                            .font(.caption)
-                            .foregroundStyle(.secondary)
-                    }
-                    Spacer()
-                }
+                LoadingState(message: "Analysis in progress")
             case .ready(let result):
                 DecisionSupportRow(result: result)
 
@@ -152,23 +136,38 @@ struct AIWorkbenchView: View {
                     systemImage: "exclamationmark.triangle"
                 )
 
-                PrimaryButton(title: failure.primaryActionTitle, systemImage: "arrow.clockwise") {
-                    Task {
-                        await scanSessionStore.analyzeCurrentSession(
-                            using: environment.makeAIAnalyzer(),
-                            fieldObservationStore: environment.fieldObservationStore
-                        )
+                if failure.kind == .quotaExceeded {
+                    PrimaryButton(title: "View Plan", systemImage: "person.crop.circle") {
+                        navigation.selectedTab = .account
                     }
-                }
 
-                Button {
-                    navigation.selectedTab = .scan
-                } label: {
-                    Label("Back to Scan", systemImage: "viewfinder")
-                        .font(.subheadline.weight(.semibold))
-                        .frame(maxWidth: .infinity)
+                    Button {
+                        navigation.selectedTab = .scan
+                    } label: {
+                        Text("Cancel")
+                            .font(.subheadline.weight(.semibold))
+                            .frame(maxWidth: .infinity)
+                    }
+                    .buttonStyle(.bordered)
+                } else {
+                    PrimaryButton(title: failure.primaryActionTitle, systemImage: "arrow.clockwise") {
+                        Task {
+                            await scanSessionStore.analyzeCurrentSession(
+                                using: environment.makeAIAnalyzer(),
+                                fieldObservationStore: environment.fieldObservationStore
+                            )
+                        }
+                    }
+
+                    Button {
+                        navigation.selectedTab = .scan
+                    } label: {
+                        Label("Back to Scan", systemImage: "viewfinder")
+                            .font(.subheadline.weight(.semibold))
+                            .frame(maxWidth: .infinity)
+                    }
+                    .buttonStyle(.bordered)
                 }
-                .buttonStyle(.bordered)
             }
         }
     }
@@ -203,7 +202,7 @@ private struct WorkbenchActionLabel: View {
                 .foregroundStyle(.tertiary)
         }
         .padding(12)
-        .background(Color.indigo.opacity(0.08), in: RoundedRectangle(cornerRadius: 10))
+        .background(Color.indigo.opacity(0.08), in: RoundedRectangle(cornerRadius: AppTheme.cardCornerRadius))
     }
 }
 

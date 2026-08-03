@@ -64,9 +64,21 @@
 		A10000000000000000000055 /* FailurePresentation.swift in Sources */ = {isa = PBXBuildFile; fileRef = A20000000000000000000058 /* FailurePresentation.swift */; };
 		A10000000000000000000056 /* AsyncTimeout.swift in Sources */ = {isa = PBXBuildFile; fileRef = A20000000000000000000059 /* AsyncTimeout.swift */; };
 		A10000000000000000000057 /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = A20000000000000000000060 /* Assets.xcassets */; };
+		A10000000000000000000058 /* Account.swift in Sources */ = {isa = PBXBuildFile; fileRef = A20000000000000000000061 /* Account.swift */; };
+		A10000000000000000000059 /* KeychainIdentityStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = A20000000000000000000062 /* KeychainIdentityStore.swift */; };
+		A10000000000000000000060 /* AccountSession.swift in Sources */ = {isa = PBXBuildFile; fileRef = A20000000000000000000063 /* AccountSession.swift */; };
+		A10000000000000000000061 /* AccountService.swift in Sources */ = {isa = PBXBuildFile; fileRef = A20000000000000000000064 /* AccountService.swift */; };
+		A10000000000000000000062 /* AccountView.swift in Sources */ = {isa = PBXBuildFile; fileRef = A20000000000000000000065 /* AccountView.swift */; };
+		A10000000000000000000063 /* AccountViewModel.swift in Sources */ = {isa = PBXBuildFile; fileRef = A20000000000000000000066 /* AccountViewModel.swift */; };
+		A10000000000000000000064 /* SubscriptionManager.swift in Sources */ = {isa = PBXBuildFile; fileRef = A20000000000000000000067 /* SubscriptionManager.swift */; };
+		A10000000000000000000065 /* SubscriptionView.swift in Sources */ = {isa = PBXBuildFile; fileRef = A20000000000000000000068 /* SubscriptionView.swift */; };
+		A10000000000000000000066 /* SubscriptionViewModel.swift in Sources */ = {isa = PBXBuildFile; fileRef = A20000000000000000000069 /* SubscriptionViewModel.swift */; };
+		A10000000000000000000067 /* StoreKitProductIDs.swift in Sources */ = {isa = PBXBuildFile; fileRef = A20000000000000000000070 /* StoreKitProductIDs.swift */; };
+		A10000000000000000000068 /* LoadingState.swift in Sources */ = {isa = PBXBuildFile; fileRef = A20000000000000000000071 /* LoadingState.swift */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXFileReference section */
+		0AB58DD130210703002ADDD7 /* GeoLensAI.entitlements */ = {isa = PBXFileReference; lastKnownFileType = text.plist.entitlements; path = GeoLensAI.entitlements; sourceTree = "<group>"; };
 		A20000000000000000000001 /* GeoLensAIApp.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GeoLensAIApp.swift; sourceTree = "<group>"; };
 		A20000000000000000000002 /* AppRootView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppRootView.swift; sourceTree = "<group>"; };
 		A20000000000000000000003 /* MockData.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MockData.swift; sourceTree = "<group>"; };
@@ -127,6 +139,18 @@
 		A20000000000000000000058 /* FailurePresentation.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FailurePresentation.swift; sourceTree = "<group>"; };
 		A20000000000000000000059 /* AsyncTimeout.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AsyncTimeout.swift; sourceTree = "<group>"; };
 		A20000000000000000000060 /* Assets.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = Assets.xcassets; sourceTree = "<group>"; };
+		A20000000000000000000061 /* Account.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Account.swift; sourceTree = "<group>"; };
+		A20000000000000000000062 /* KeychainIdentityStore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = KeychainIdentityStore.swift; sourceTree = "<group>"; };
+		A20000000000000000000063 /* AccountSession.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AccountSession.swift; sourceTree = "<group>"; };
+		A20000000000000000000064 /* AccountService.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AccountService.swift; sourceTree = "<group>"; };
+		A20000000000000000000065 /* AccountView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AccountView.swift; sourceTree = "<group>"; };
+		A20000000000000000000066 /* AccountViewModel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AccountViewModel.swift; sourceTree = "<group>"; };
+		A20000000000000000000067 /* SubscriptionManager.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SubscriptionManager.swift; sourceTree = "<group>"; };
+		A20000000000000000000068 /* SubscriptionView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SubscriptionView.swift; sourceTree = "<group>"; };
+		A20000000000000000000069 /* SubscriptionViewModel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SubscriptionViewModel.swift; sourceTree = "<group>"; };
+		A20000000000000000000070 /* StoreKitProductIDs.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = StoreKitProductIDs.swift; sourceTree = "<group>"; };
+		A20000000000000000000071 /* LoadingState.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LoadingState.swift; sourceTree = "<group>"; };
+		A20000000000000000000072 /* GeoLensAI.Release.xcconfig */ = {isa = PBXFileReference; lastKnownFileType = text.xcconfig; path = GeoLensAI.Release.xcconfig; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFrameworksBuildPhase section */
@@ -146,6 +170,7 @@
 				A40000000000000000000003 /* GeoLensAI */,
 				A40000000000000000000002 /* Products */,
 				A20000000000000000000052 /* GeoLensAI.xcconfig */,
+				A20000000000000000000072 /* GeoLensAI.Release.xcconfig */,
 			);
 			sourceTree = "<group>";
 		};
@@ -160,6 +185,7 @@
 		A40000000000000000000003 /* GeoLensAI */ = {
 			isa = PBXGroup;
 			children = (
+				0AB58DD130210703002ADDD7 /* GeoLensAI.entitlements */,
 				A20000000000000000000001 /* GeoLensAIApp.swift */,
 				A20000000000000000000002 /* AppRootView.swift */,
 				A20000000000000000000060 /* Assets.xcassets */,
@@ -182,6 +208,8 @@
 				A20000000000000000000003 /* MockData.swift */,
 				A20000000000000000000056 /* RepresentativeImage.swift */,
 				A20000000000000000000053 /* AIReport.swift */,
+				A20000000000000000000061 /* Account.swift */,
+				A20000000000000000000070 /* StoreKitProductIDs.swift */,
 				A20000000000000000000038 /* CapturedImage.swift */,
 				A20000000000000000000046 /* StoredCapturedImage.swift */,
 				A20000000000000000000048 /* FieldObservation.swift */,
@@ -200,6 +228,7 @@
 				A20000000000000000000057 /* RepresentativeImageView.swift */,
 				A20000000000000000000005 /* PrimaryButton.swift */,
 				A20000000000000000000006 /* EmptyState.swift */,
+				A20000000000000000000071 /* LoadingState.swift */,
 				A20000000000000000000007 /* SampleCard.swift */,
 				A20000000000000000000008 /* SectionBlock.swift */,
 			);
@@ -214,6 +243,7 @@
 				A40000000000000000000009 /* Capture */,
 				A40000000000000000000010 /* AIResult */,
 				A40000000000000000000011 /* Reports */,
+				A40000000000000000000018 /* Account */,
 				A40000000000000000000012 /* Settings */,
 			);
 			path = Screens;
@@ -330,8 +360,23 @@
 				A20000000000000000000047 /* ImageStorageService.swift */,
 				A20000000000000000000049 /* FieldObservationStore.swift */,
 				A20000000000000000000054 /* AIReportMapper.swift */,
+				A20000000000000000000062 /* KeychainIdentityStore.swift */,
+				A20000000000000000000063 /* AccountSession.swift */,
+				A20000000000000000000064 /* AccountService.swift */,
+				A20000000000000000000067 /* SubscriptionManager.swift */,
 			);
 			path = Services;
+			sourceTree = "<group>";
+		};
+		A40000000000000000000018 /* Account */ = {
+			isa = PBXGroup;
+			children = (
+				A20000000000000000000065 /* AccountView.swift */,
+				A20000000000000000000066 /* AccountViewModel.swift */,
+				A20000000000000000000068 /* SubscriptionView.swift */,
+				A20000000000000000000069 /* SubscriptionViewModel.swift */,
+			);
+			path = Account;
 			sourceTree = "<group>";
 		};
 /* End PBXGroup section */
@@ -453,12 +498,23 @@
 				A10000000000000000000048 /* FieldObservationStore.swift in Sources */,
 				A10000000000000000000049 /* RemoteAIAnalyzer.swift in Sources */,
 				A10000000000000000000050 /* AIReport.swift in Sources */,
+				A10000000000000000000058 /* Account.swift in Sources */,
 				A10000000000000000000051 /* AIReportMapper.swift in Sources */,
 				A10000000000000000000052 /* AIReportView.swift in Sources */,
 				A10000000000000000000053 /* RepresentativeImage.swift in Sources */,
 				A10000000000000000000054 /* RepresentativeImageView.swift in Sources */,
 				A10000000000000000000055 /* FailurePresentation.swift in Sources */,
 				A10000000000000000000056 /* AsyncTimeout.swift in Sources */,
+				A10000000000000000000059 /* KeychainIdentityStore.swift in Sources */,
+				A10000000000000000000060 /* AccountSession.swift in Sources */,
+				A10000000000000000000061 /* AccountService.swift in Sources */,
+				A10000000000000000000062 /* AccountView.swift in Sources */,
+				A10000000000000000000063 /* AccountViewModel.swift in Sources */,
+				A10000000000000000000064 /* SubscriptionManager.swift in Sources */,
+				A10000000000000000000065 /* SubscriptionView.swift in Sources */,
+				A10000000000000000000066 /* SubscriptionViewModel.swift in Sources */,
+				A10000000000000000000067 /* StoreKitProductIDs.swift in Sources */,
+				A10000000000000000000068 /* LoadingState.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -586,6 +642,7 @@
 			buildSettings = {
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
 				ASSETCATALOG_COMPILER_GENERATE_SWIFT_ASSET_SYMBOL_EXTENSIONS = YES;
+				CODE_SIGN_ENTITLEMENTS = GeoLensAI/GeoLensAI.entitlements;
 				CODE_SIGN_STYLE = Automatic;
 				CURRENT_PROJECT_VERSION = 2;
 				DEVELOPMENT_ASSET_PATHS = "";
@@ -616,13 +673,15 @@
 		};
 		A70000000000000000000004 /* Release */ = {
 			isa = XCBuildConfiguration;
+			baseConfigurationReference = A20000000000000000000072 /* GeoLensAI.Release.xcconfig */;
 			buildSettings = {
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
 				ASSETCATALOG_COMPILER_GENERATE_SWIFT_ASSET_SYMBOL_EXTENSIONS = YES;
+				CODE_SIGN_ENTITLEMENTS = GeoLensAI/GeoLensAI.entitlements;
 				CODE_SIGN_STYLE = Automatic;
 				CURRENT_PROJECT_VERSION = 2;
 				DEVELOPMENT_ASSET_PATHS = "";
-				DEVELOPMENT_TEAM = "$(GEOLENS_DEVELOPMENT_TEAM)";
+				DEVELOPMENT_TEAM = 8R9D266856;
 				ENABLE_PREVIEWS = YES;
 				GENERATE_INFOPLIST_FILE = NO;
 				INFOPLIST_FILE = GeoLensAI/Info.plist;

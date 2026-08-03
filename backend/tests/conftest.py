@@ -1,8 +1,10 @@
 from collections.abc import Generator
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from uuid import UUID
 
 import pytest
+import jwt
 from fastapi.testclient import TestClient
 from sqlalchemy import create_engine, event
 from sqlalchemy.engine import Engine
@@ -48,7 +50,10 @@ def sample_image_storage(tmp_path: Path) -> SampleImageStorage:
 
 
 @pytest.fixture()
-def client(db_session: Session, sample_image_storage: SampleImageStorage) -> Generator[TestClient, None, None]:
+def client(db_session: Session, sample_image_storage: SampleImageStorage, user_id: UUID, monkeypatch) -> Generator[TestClient, None, None]:
+    monkeypatch.setenv("AUTH_SECRET", "test-auth-secret")
+    from app.core.config import get_settings
+    get_settings.cache_clear()
     app = create_app(enable_demo_bootstrap=False)
 
     def override_get_db() -> Generator[Session, None, None]:
@@ -57,6 +62,7 @@ def client(db_session: Session, sample_image_storage: SampleImageStorage) -> Gen
     app.dependency_overrides[get_db] = override_get_db
     app.dependency_overrides[get_sample_image_storage] = lambda: sample_image_storage
     with TestClient(app) as test_client:
+        test_client.headers.update(session_headers(user_id))
         yield test_client
     app.dependency_overrides.clear()
 
@@ -68,6 +74,15 @@ def user_id(db_session: Session) -> UUID:
     db_session.commit()
     db_session.refresh(user)
     return user.id
+
+
+def session_headers(user_id: UUID) -> dict[str, str]:
+    token = jwt.encode(
+        {"sub": str(user_id), "exp": datetime.now(timezone.utc) + timedelta(hours=1)},
+        "test-auth-secret",
+        algorithm="HS256",
+    )
+    return {"Authorization": f"Bearer {token}"}
 
 
 @pytest.fixture()

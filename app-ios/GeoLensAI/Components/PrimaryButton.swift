@@ -14,5 +14,6 @@ struct PrimaryButton: View {
         }
         .buttonStyle(.borderedProminent)
         .tint(.teal)
+        .controlSize(.large)
     }
 }

@@ -1,5 +1,10 @@
 import Foundation
 
+enum LegalLinks {
+    static let privacyPolicy = URL(string: "https://geolens-ai.com/privacy")!
+    static let termsOfService = URL(string: "https://geolens-ai.com/terms")!
+}
+
 enum AppDataMode {
     case mock
     case remote
@@ -78,6 +83,7 @@ struct AppConfiguration {
     let backendEnvironment: BackendEnvironment
     let backendBaseURL: URL
     let backendURLSource: String
+    let appleSignInEnabled: Bool
 
     static var localMock: AppConfiguration {
         makeConfiguration(
@@ -147,8 +153,32 @@ struct AppConfiguration {
             aiAnalyzerMode: aiAnalyzerMode,
             backendEnvironment: backendEnvironment,
             backendBaseURL: endpoint.url,
-            backendURLSource: endpoint.source
+            backendURLSource: endpoint.source,
+            appleSignInEnabled: BundleFlag.bool(forInfoDictionaryKey: "GeoLensAppleSignInEnabled")
         )
+    }
+}
+
+private enum BundleFlag {
+    static func bool(forInfoDictionaryKey key: String) -> Bool {
+        guard let rawValue = Bundle.main.object(forInfoDictionaryKey: key) else {
+            return false
+        }
+
+        if let boolValue = rawValue as? Bool {
+            return boolValue
+        }
+
+        guard let stringValue = rawValue as? String else {
+            return false
+        }
+
+        switch stringValue.trimmingCharacters(in: .whitespacesAndNewlines).lowercased() {
+        case "1", "true", "yes":
+            return true
+        default:
+            return false
+        }
     }
 }
 
@@ -285,13 +315,23 @@ final class AppEnvironment: ObservableObject {
     let repository: any GeoLensRepository
     let imageStorageService: ImageStorageService
     let fieldObservationStore: FieldObservationStore
+    let accountSession: AccountSession
+    let accountService: AccountService
+    let subscriptionManager: SubscriptionManager
     private let apiClient: APIClient
 
     init(configuration: AppConfiguration = .current) {
         self.configuration = configuration
-        apiClient = APIClient(baseURL: configuration.backendBaseURL)
+        accountSession = AccountSession()
+        apiClient = APIClient(baseURL: configuration.backendBaseURL, identityProvider: accountSession)
+        accountService = AccountService(apiClient: apiClient, accountSession: accountSession)
+        subscriptionManager = SubscriptionManager(accountService: accountService)
         imageStorageService = ImageStorageService()
         fieldObservationStore = FieldObservationStore()
+
+        #if DEBUG
+        Self.logDebugDiagnostics(configuration: configuration)
+        #endif
 
         switch configuration.dataMode {
         case .mock:
@@ -315,7 +355,15 @@ final class AppEnvironment: ObservableObject {
         case .mock:
             return MockAIAnalyzer()
         case .remote:
-            return RemoteAIAnalyzer(apiClient: apiClient)
+            return RemoteAIAnalyzer(apiClient: apiClient, accountService: accountService)
         }
     }
+
+    #if DEBUG
+    private static func logDebugDiagnostics(configuration: AppConfiguration) {
+        print("[GeoLensAI] configuration=\(configuration.backendEnvironment.rawValue) backend=\(configuration.backendBaseURL.absoluteString) source=\(configuration.backendURLSource)")
+        print("[GeoLensAI] appleSignInEnabled=\(configuration.appleSignInEnabled)")
+        print("[GeoLensAI] billing is controlled by backend /config and remains disabled for RC testing unless explicitly changed server-side.")
+    }
+    #endif
 }

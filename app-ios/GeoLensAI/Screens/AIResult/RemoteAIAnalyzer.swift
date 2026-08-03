@@ -2,15 +2,18 @@ import Foundation
 
 struct RemoteAIAnalyzer: AIAnalyzer {
     private let apiClient: APIClient
+    private let accountService: AccountService
     private let fileManager: FileManager
     private let encoder: JSONEncoder
 
     init(
         apiClient: APIClient,
+        accountService: AccountService,
         fileManager: FileManager = .default,
         encoder: JSONEncoder = JSONCoding.encoder
     ) {
         self.apiClient = apiClient
+        self.accountService = accountService
         self.fileManager = fileManager
         self.encoder = encoder
     }
@@ -23,6 +26,11 @@ struct RemoteAIAnalyzer: AIAnalyzer {
     ) async throws -> AIAnalysisResult {
         guard fileManager.fileExists(atPath: image.localURL.path) else {
             throw ImageStorageError.missingImageFile(image.localURL)
+        }
+
+        let usage = try await accountService.loadUsage()
+        if usage.isQuotaExhausted {
+            throw AccountError.quotaExceeded(usage)
         }
 
         let imageData = try Data(contentsOf: image.localURL)

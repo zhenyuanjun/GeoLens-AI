@@ -18,6 +18,7 @@ from app.api.openapi_responses import (
     not_found_response,
 )
 from app.db.session import get_db
+from app.api.auth import get_current_user, require_sample_access
 from app.models.sample import Sample
 from app.models.sample_photo import SamplePhoto
 from app.schemas.sample_photo import SamplePhotoCreate, SamplePhotoRead
@@ -37,9 +38,8 @@ router = APIRouter(tags=["sample_photos"])
     status_code=status.HTTP_201_CREATED,
     responses={**CREATED_RESPONSE, **not_found_response("Sample not found"), **VALIDATION_ERROR_RESPONSE},
 )
-def create_sample_photo(id: UUID, payload: SamplePhotoCreate, db: Session = Depends(get_db)) -> SamplePhoto:
-    if db.get(Sample, id) is None:
-        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Sample not found")
+def create_sample_photo(id: UUID, payload: SamplePhotoCreate, db: Session = Depends(get_db), current_user=Depends(get_current_user)) -> SamplePhoto:
+    require_sample_access(db, id, current_user)
 
     sample_photo = SamplePhoto(sample_id=id, **payload.model_dump())
     db.add(sample_photo)
@@ -65,9 +65,9 @@ async def upload_sample_photo(
     notes: Optional[str] = Form(default=None),
     db: Session = Depends(get_db),
     storage: SampleImageStorage = Depends(get_sample_image_storage),
+    current_user=Depends(get_current_user),
 ) -> SamplePhoto:
-    if db.get(Sample, id) is None:
-        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Sample not found")
+    require_sample_access(db, id, current_user)
 
     image_bytes = await image.read()
     if not image_bytes:
@@ -108,8 +108,11 @@ async def upload_sample_photo(
 def get_uploaded_sample_photo(
     sample_id: UUID,
     filename: str,
+    db: Session = Depends(get_db),
     storage: SampleImageStorage = Depends(get_sample_image_storage),
+    current_user=Depends(get_current_user),
 ) -> FileResponse:
+    require_sample_access(db, sample_id, current_user)
     image_path = storage.resolve(Path("samples") / str(sample_id) / filename)
     if not image_path.is_file():
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Sample image not found")
@@ -121,9 +124,8 @@ def get_uploaded_sample_photo(
     response_model=list[SamplePhotoRead],
     responses={**OK_RESPONSE, **not_found_response("Sample not found"), **VALIDATION_ERROR_RESPONSE},
 )
-def list_sample_photos(id: UUID, db: Session = Depends(get_db)) -> list[SamplePhoto]:
-    if db.get(Sample, id) is None:
-        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Sample not found")
+def list_sample_photos(id: UUID, db: Session = Depends(get_db), current_user=Depends(get_current_user)) -> list[SamplePhoto]:
+    require_sample_access(db, id, current_user)
 
     statement = (
         select(SamplePhoto)
@@ -138,10 +140,11 @@ def list_sample_photos(id: UUID, db: Session = Depends(get_db)) -> list[SamplePh
     status_code=status.HTTP_204_NO_CONTENT,
     responses={**NO_CONTENT_RESPONSE, **not_found_response("Sample photo not found"), **VALIDATION_ERROR_RESPONSE},
 )
-def delete_sample_photo(photo_id: UUID, db: Session = Depends(get_db)) -> Response:
+def delete_sample_photo(photo_id: UUID, db: Session = Depends(get_db), current_user=Depends(get_current_user)) -> Response:
     sample_photo = db.get(SamplePhoto, photo_id)
     if sample_photo is None:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Sample photo not found")
+    require_sample_access(db, sample_photo.sample_id, current_user)
 
     db.delete(sample_photo)
     db.commit()

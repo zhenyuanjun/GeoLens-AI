@@ -167,8 +167,6 @@ struct NewSampleView: View {
 
     private var saveSampleButton: some View {
         PrimaryButton(title: "Save Sample", systemImage: "checkmark.seal") {
-            debugSubmission("Save Sample tapped")
-
             Task {
                 await keepSample()
             }
@@ -300,14 +298,7 @@ struct NewSampleView: View {
         }
 
         guard let project = namedProject ?? (projects.count == 1 ? projects[0] : nil) else {
-            if !projects.isEmpty {
-                debugSubmission("Project selection is required; the scan project did not match any of the \(projects.count) backend projects")
-            }
             return
-        }
-
-        if namedProject == nil {
-            debugSubmission("Selected the only available backend project for this scan")
         }
 
         saveSampleDraftStore.draft.projectID = project.id
@@ -328,12 +319,10 @@ struct NewSampleView: View {
 
     private func keepSample() async {
         if case .submitting = submissionViewModel.state {
-            debugSubmission("Ignoring duplicate tap while submission is in progress")
             return
         }
 
         if case .succeeded = submissionViewModel.state {
-            debugSubmission("Sample is already saved; opening Sample Detail")
             if let createdSamplePreview {
                 navigation.openSample(createdSamplePreview)
             }
@@ -343,12 +332,10 @@ struct NewSampleView: View {
         guard saveSampleDraftStore.confirmReady() else {
             let message = currentValidationMessage
             submissionValidationMessage = message
-            debugSubmission("Submission blocked by validation: \(message)")
             return
         }
 
         submissionValidationMessage = nil
-        debugSubmission("Validation passed; calling SaveSampleSubmissionViewModel.submit()")
 
         await submissionViewModel.submit(
             draftStore: saveSampleDraftStore,
@@ -356,11 +343,9 @@ struct NewSampleView: View {
         )
 
         guard let createdSample = submissionViewModel.createdSample else {
-            debugSubmission("Submission finished without a created sample; state: \(String(describing: submissionViewModel.state))")
             return
         }
 
-        debugSubmission("Submission succeeded for sample \(createdSample.id.uuidString); opening Sample Detail")
         completeSave(createdSample)
     }
 
@@ -386,12 +371,6 @@ struct NewSampleView: View {
         return messages.isEmpty
             ? "Complete the required fields before saving this sample."
             : messages.joined(separator: " ")
-    }
-
-    private func debugSubmission(_ message: String) {
-        #if DEBUG
-        print("[GeoLensAI][SaveSample] \(message)")
-        #endif
     }
 
     private func completeSave(_ sample: SampleDTO) {

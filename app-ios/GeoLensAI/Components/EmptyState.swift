@@ -21,6 +21,7 @@ struct EmptyState: View {
         }
         .frame(maxWidth: .infinity)
         .padding(24)
-        .background(.thinMaterial, in: RoundedRectangle(cornerRadius: 12))
+        .background(Color(.secondarySystemBackground), in: RoundedRectangle(cornerRadius: AppTheme.cardCornerRadius))
+        .accessibilityElement(children: .combine)
     }
 }

@@ -1,0 +1,4 @@
+// Production settings for TestFlight and App Store archives.
+GEOLENS_BACKEND_URL = https:/$()/api.geolens.ai
+GEOLENS_DEVELOPMENT_TEAM =
+GEOLENS_APPLE_SIGN_IN_ENABLED = YES

@@ -53,18 +53,6 @@ struct HomeView: View {
                 }
                 .padding(.horizontal)
 
-                NavigationLink {
-                    SettingsView()
-                } label: {
-                    MissionRow(
-                        title: "Field Setup",
-                        subtitle: "Review photo and measurement defaults",
-                        systemImage: "slider.horizontal.3"
-                    )
-                }
-                .buttonStyle(.plain)
-                .padding(.horizontal)
-
                 SectionBlock(title: "Recent Activity", systemImage: "clock.arrow.circlepath") {
                     recentActivity
                 }
@@ -166,7 +154,8 @@ private struct MissionHero: View {
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .padding(18)
-        .background(Color(.secondarySystemBackground), in: RoundedRectangle(cornerRadius: 12))
+        .background(Color(.secondarySystemBackground), in: RoundedRectangle(cornerRadius: AppTheme.cardCornerRadius))
+        .accessibilityElement(children: .combine)
     }
 }
 
@@ -194,7 +183,8 @@ private struct ScanActionCard: View {
                 .foregroundStyle(.tertiary)
         }
         .padding(16)
-        .background(Color(.secondarySystemBackground), in: RoundedRectangle(cornerRadius: 12))
+        .background(Color(.secondarySystemBackground), in: RoundedRectangle(cornerRadius: AppTheme.cardCornerRadius))
+        .accessibilityElement(children: .combine)
     }
 }
 
@@ -225,7 +215,8 @@ private struct ContinueSessionCard: View {
                 .foregroundStyle(.tertiary)
         }
         .padding(16)
-        .background(Color(.secondarySystemBackground), in: RoundedRectangle(cornerRadius: 12))
+        .background(Color(.secondarySystemBackground), in: RoundedRectangle(cornerRadius: AppTheme.cardCornerRadius))
+        .accessibilityElement(children: .combine)
     }
 }
 
@@ -252,7 +243,8 @@ private struct QueueTile: View {
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .padding(16)
-        .background(Color(.secondarySystemBackground), in: RoundedRectangle(cornerRadius: 12))
+        .background(Color(.secondarySystemBackground), in: RoundedRectangle(cornerRadius: AppTheme.cardCornerRadius))
+        .accessibilityElement(children: .combine)
     }
 }
 
@@ -285,7 +277,8 @@ private struct MissionRow: View {
                 .foregroundStyle(.tertiary)
         }
         .padding(16)
-        .background(Color(.secondarySystemBackground), in: RoundedRectangle(cornerRadius: 12))
+        .background(Color(.secondarySystemBackground), in: RoundedRectangle(cornerRadius: AppTheme.cardCornerRadius))
+        .accessibilityElement(children: .combine)
     }
 }
 

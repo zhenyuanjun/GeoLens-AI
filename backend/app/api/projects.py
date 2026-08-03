@@ -5,6 +5,7 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.db.session import get_db
+from app.api.auth import get_current_user, require_project_access
 from app.api.openapi_responses import (
     CREATED_RESPONSE,
     NO_CONTENT_RESPONSE,
@@ -20,8 +21,8 @@ router = APIRouter(prefix="/projects", tags=["projects"])
 
 
 @router.get("", response_model=list[ProjectRead], responses=OK_RESPONSE)
-def list_projects(db: Session = Depends(get_db)) -> list[Project]:
-    return list(db.scalars(select(Project).order_by(Project.created_at.desc())))
+def list_projects(db: Session = Depends(get_db), current_user=Depends(get_current_user)) -> list[Project]:
+    return list(db.scalars(select(Project).where(Project.user_id == current_user.id).order_by(Project.created_at.desc())))
 
 
 @router.post(
@@ -30,11 +31,8 @@ def list_projects(db: Session = Depends(get_db)) -> list[Project]:
     status_code=status.HTTP_201_CREATED,
     responses={**CREATED_RESPONSE, **not_found_response("User not found"), **VALIDATION_ERROR_RESPONSE},
 )
-def create_project(payload: ProjectCreate, db: Session = Depends(get_db)) -> Project:
-    if db.get(User, payload.user_id) is None:
-        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="User not found")
-
-    project = Project(**payload.model_dump())
+def create_project(payload: ProjectCreate, db: Session = Depends(get_db), current_user=Depends(get_current_user)) -> Project:
+    project = Project(name=payload.name, description=payload.description, location_text=payload.location_text, user_id=current_user.id)
     db.add(project)
     db.commit()
     db.refresh(project)
@@ -46,11 +44,8 @@ def create_project(payload: ProjectCreate, db: Session = Depends(get_db)) -> Pro
     response_model=ProjectRead,
     responses={**OK_RESPONSE, **not_found_response("Project not found"), **VALIDATION_ERROR_RESPONSE},
 )
-def get_project(project_id: UUID, db: Session = Depends(get_db)) -> Project:
-    project = db.get(Project, project_id)
-    if project is None:
-        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Project not found")
-    return project
+def get_project(project_id: UUID, db: Session = Depends(get_db), current_user=Depends(get_current_user)) -> Project:
+    return require_project_access(db, project_id, current_user)
 
 
 @router.patch(
@@ -58,10 +53,8 @@ def get_project(project_id: UUID, db: Session = Depends(get_db)) -> Project:
     response_model=ProjectRead,
     responses={**OK_RESPONSE, **not_found_response("Project not found"), **VALIDATION_ERROR_RESPONSE},
 )
-def update_project(project_id: UUID, payload: ProjectUpdate, db: Session = Depends(get_db)) -> Project:
-    project = db.get(Project, project_id)
-    if project is None:
-        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Project not found")
+def update_project(project_id: UUID, payload: ProjectUpdate, db: Session = Depends(get_db), current_user=Depends(get_current_user)) -> Project:
+    project = require_project_access(db, project_id, current_user)
 
     for key, value in payload.model_dump(exclude_unset=True).items():
         setattr(project, key, value)
@@ -76,10 +69,8 @@ def update_project(project_id: UUID, payload: ProjectUpdate, db: Session = Depen
     status_code=status.HTTP_204_NO_CONTENT,
     responses={**NO_CONTENT_RESPONSE, **not_found_response("Project not found"), **VALIDATION_ERROR_RESPONSE},
 )
-def delete_project(project_id: UUID, db: Session = Depends(get_db)) -> Response:
-    project = db.get(Project, project_id)
-    if project is None:
-        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Project not found")
+def delete_project(project_id: UUID, db: Session = Depends(get_db), current_user=Depends(get_current_user)) -> Response:
+    project = require_project_access(db, project_id, current_user)
 
     db.delete(project)
     db.commit()

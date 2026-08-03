@@ -1,4 +1,4 @@
-import AVFoundation
+@preconcurrency import AVFoundation
 import UIKit
 
 enum CaptureAuthorizationState: Equatable {
@@ -118,7 +118,7 @@ final class MockCaptureProvider: CaptureProvider {
     }
 }
 
-final class AVCaptureProvider: NSObject, CaptureProvider, AVCapturePhotoCaptureDelegate {
+final class AVCaptureProvider: NSObject, CaptureProvider, AVCapturePhotoCaptureDelegate, @unchecked Sendable {
     private let captureSession = AVCaptureSession()
     private let photoOutput = AVCapturePhotoOutput()
     private let sessionQueue = DispatchQueue(label: "com.geolens.ai.capture.session")

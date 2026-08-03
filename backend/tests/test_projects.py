@@ -48,7 +48,7 @@ def test_delete_project(client: TestClient, user_id: UUID) -> None:
     assert client.get(f"/projects/{created['id']}").status_code == 404
 
 
-def test_create_project_requires_existing_user(client: TestClient) -> None:
+def test_create_project_uses_authenticated_user(client: TestClient, user_id: UUID) -> None:
     response = client.post(
         "/projects",
         json={
@@ -59,5 +59,5 @@ def test_create_project_requires_existing_user(client: TestClient) -> None:
         },
     )
 
-    assert response.status_code == 404
-    assert response.json()["detail"] == "User not found"
+    assert response.status_code == 201
+    assert response.json()["user_id"] == str(user_id)

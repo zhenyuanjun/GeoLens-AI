@@ -1,5 +1,9 @@
 import Foundation
 
+protocol APIIdentityProviding: AnyObject {
+    func identityHeaders() -> [String: String]
+}
+
 struct EmptyResponse: Decodable, Equatable {}
 
 struct MultipartFormPart {
@@ -32,14 +36,17 @@ final class APIClient {
     private let urlSession: URLSession
     private let decoder: JSONDecoder
     private let encoder: JSONEncoder
+    private weak var identityProvider: APIIdentityProviding?
 
     init(
         baseURL: URL,
+        identityProvider: APIIdentityProviding? = nil,
         urlSession: URLSession = .shared,
         decoder: JSONDecoder = JSONCoding.decoder,
         encoder: JSONEncoder = JSONCoding.encoder
     ) {
         self.baseURL = baseURL
+        self.identityProvider = identityProvider
         self.urlSession = urlSession
         self.decoder = decoder
         self.encoder = encoder
@@ -147,6 +154,9 @@ final class APIClient {
         request.httpMethod = endpoint.method.rawValue
         request.timeoutInterval = endpoint.timeoutInterval
         request.setValue("application/json", forHTTPHeaderField: "Accept")
+        for (name, value) in identityProvider?.identityHeaders() ?? [:] {
+            request.setValue(value, forHTTPHeaderField: name)
+        }
 
         if let bodyData {
             request.httpBody = bodyData

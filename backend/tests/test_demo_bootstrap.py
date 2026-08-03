@@ -14,6 +14,7 @@ from app.services.demo_bootstrap import (
     DEMO_USER_EMAIL,
     DEMO_USER_ID,
 )
+from conftest import session_headers
 
 
 def bootstrap_app(db_session: Session):
@@ -28,7 +29,7 @@ def bootstrap_app(db_session: Session):
 
 def test_startup_bootstrap_makes_fresh_database_sample_ready(db_session: Session) -> None:
     with TestClient(bootstrap_app(db_session)) as client:
-        projects_response = client.get("/projects")
+        projects_response = client.get("/projects", headers=session_headers(DEMO_USER_ID))
         assert projects_response.status_code == 200
         projects = projects_response.json()
         assert len(projects) == 1
@@ -37,6 +38,7 @@ def test_startup_bootstrap_makes_fresh_database_sample_ready(db_session: Session
 
         sample_response = client.post(
             "/samples",
+            headers=session_headers(DEMO_USER_ID),
             json={
                 "project_id": str(DEMO_PROJECT_ID),
                 "sample_number": "BOOTSTRAP-001",
@@ -85,7 +87,7 @@ def test_startup_bootstrap_preserves_existing_owner_and_project(db_session: Sess
     db_session.commit()
 
     with TestClient(bootstrap_app(db_session)) as client:
-        projects = client.get("/projects").json()
+        projects = client.get("/projects", headers=session_headers(user.id)).json()
 
     assert len(projects) == 1
     assert projects[0]["id"] == str(project.id)
@@ -104,7 +106,7 @@ def test_startup_bootstrap_adds_project_for_existing_user(db_session: Session) -
     db_session.commit()
 
     with TestClient(bootstrap_app(db_session)) as client:
-        projects = client.get("/projects").json()
+        projects = client.get("/projects", headers=session_headers(user.id)).json()
 
     assert len(projects) == 1
     assert projects[0]["user_id"] == str(user.id)

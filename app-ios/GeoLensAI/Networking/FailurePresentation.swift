@@ -14,6 +14,7 @@ enum AppFailureContext: Equatable {
 }
 
 enum AppFailureKind: Equatable {
+    case quotaExceeded
     case noInternet
     case backendUnavailable
     case requestTimedOut
@@ -42,6 +43,8 @@ struct AppFailure: Error, Equatable {
 
     var title: String {
         switch kind {
+        case .quotaExceeded:
+            return "Monthly AI limit reached"
         case .noInternet:
             return "No internet connection"
         case .backendUnavailable:
@@ -94,6 +97,8 @@ struct AppFailure: Error, Equatable {
 
     var message: String {
         switch kind {
+        case .quotaExceeded:
+            return "You have used all available AI analyses for your current plan."
         case .noInternet:
             return "GeoLens AI could not reach the service. Your current photo, notes, and report are still available."
         case .backendUnavailable:
@@ -135,7 +140,7 @@ struct AppFailure: Error, Equatable {
             case .photoImport:
                 return "The selected photo could not be imported."
             case .delete:
-                return "The sample is still in the archive because deletion did not complete."
+                return "The account was not deleted."
             case .loading:
                 return "The latest information could not be loaded."
             case .localStorage:
@@ -148,6 +153,8 @@ struct AppFailure: Error, Equatable {
 
     var recoverySuggestion: String {
         switch kind {
+        case .quotaExceeded:
+            return "View your account plan or cancel and continue without running analysis."
         case .noInternet:
             return "Check Wi-Fi or cellular data, then try again."
         case .backendUnavailable, .serverError:
@@ -177,7 +184,7 @@ struct AppFailure: Error, Equatable {
             case .capture, .photoImport:
                 return "Try again, retake the photo, or choose another image."
             case .delete:
-                return "Try deleting the sample again later."
+                return "Try deleting the account again later."
             case .reports, .loading:
                 return "Check your connection and try again."
             case .save, .upload:
@@ -192,6 +199,8 @@ struct AppFailure: Error, Equatable {
 
     var primaryActionTitle: String {
         switch kind {
+        case .quotaExceeded:
+            return "View Plan"
         case .analysisTimedOut, .invalidAIResponse:
             return "Retry Analysis"
         case .saveFailed, .uploadFailed:
@@ -247,6 +256,15 @@ struct AppFailure: Error, Equatable {
             return AppFailure(kind: kind, context: context)
         }
 
+        if let accountError = error as? AccountError {
+            switch accountError {
+            case .quotaExceeded:
+                return AppFailure(kind: .quotaExceeded, context: context)
+            case .signInUnavailable, .missingAppleSubject, .invalidIdentityToken:
+                return AppFailure(kind: .unknown, context: context)
+            }
+        }
+
         if let apiError = error as? APIError {
             return presenting(apiError, context: context)
         }
@@ -284,6 +302,8 @@ struct AppFailure: Error, Equatable {
                 kind = .unsupportedImage
             case 422:
                 kind = .responseMismatch
+            case 429:
+                kind = .quotaExceeded
             case 502 where context == .analysis && message?.localizedCaseInsensitiveContains("unreadable") == true:
                 kind = .invalidAIResponse
             case 502, 503:

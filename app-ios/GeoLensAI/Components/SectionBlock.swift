@@ -14,6 +14,10 @@ struct SectionBlock<Content: View>: View {
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .padding(16)
-        .background(Color(.secondarySystemBackground), in: RoundedRectangle(cornerRadius: 12))
+        .background(Color(.secondarySystemBackground), in: RoundedRectangle(cornerRadius: AppTheme.cardCornerRadius))
     }
+}
+
+enum AppTheme {
+    static let cardCornerRadius: CGFloat = 10
 }

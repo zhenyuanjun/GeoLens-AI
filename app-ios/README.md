@@ -100,7 +100,7 @@ All iOS backend routing lives in `Config/AppConfiguration.swift` through
 
 - `simulator`: defaults to `http://127.0.0.1:8010`.
 - `development`: physical iPhone Debug builds require `GEOLENS_BACKEND_URL`.
-- `production`: Release builds use `GEOLENS_BACKEND_URL` when set, otherwise `https://api.geolens.ai`.
+- `production`: Release builds use `https://api.geolens.ai` from the production xcconfig.
 
 `APIClient` receives only `AppConfiguration.backendBaseURL`, so changing
 backend hosts does not require source edits.

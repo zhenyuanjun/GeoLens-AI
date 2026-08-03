@@ -85,6 +85,9 @@ struct CaptureView: View {
         ) {
             Button("Clear Photo", role: .destructive) {
                 scanSessionStore.cancelSession()
+                Task {
+                    await captureViewModel.retake()
+                }
             }
             Button("Cancel", role: .cancel) {}
         } message: {
@@ -128,9 +131,9 @@ struct CaptureView: View {
             .padding(12)
         }
         .aspectRatio(3 / 4, contentMode: .fit)
-        .clipShape(RoundedRectangle(cornerRadius: 12))
+        .clipShape(RoundedRectangle(cornerRadius: AppTheme.cardCornerRadius))
         .overlay {
-            RoundedRectangle(cornerRadius: 12)
+            RoundedRectangle(cornerRadius: AppTheme.cardCornerRadius)
                 .stroke(.white.opacity(0.08), lineWidth: 1)
         }
     }
@@ -160,7 +163,7 @@ struct CaptureView: View {
                     .foregroundStyle(.secondary)
             }
             .padding(14)
-            .background(Color(.secondarySystemBackground), in: RoundedRectangle(cornerRadius: 12))
+            .background(Color(.secondarySystemBackground), in: RoundedRectangle(cornerRadius: AppTheme.cardCornerRadius))
         }
         .buttonStyle(.plain)
     }
@@ -197,19 +200,14 @@ struct CaptureView: View {
         } else {
             switch captureViewModel.phase {
             case .starting, .capturing, .importing:
-                HStack(spacing: 10) {
-                    ProgressView()
-                    Text(busyMessage)
-                        .font(.subheadline)
-                        .foregroundStyle(.secondary)
-                    Spacer()
+                SectionBlock(title: "Camera", systemImage: "clock") {
+                    LoadingState(message: busyMessage)
                 }
-                .padding(14)
-                .background(Color(.secondarySystemBackground), in: RoundedRectangle(cornerRadius: 12))
             case .reviewing:
                 HStack(spacing: 12) {
                     Button {
                         Task {
+                            scanSessionStore.cancelSession()
                             await captureViewModel.retake()
                         }
                     } label: {
@@ -218,10 +216,12 @@ struct CaptureView: View {
                             .frame(maxWidth: .infinity)
                     }
                     .buttonStyle(.bordered)
+                    .disabled(captureViewModel.phase.isBusy)
 
                     PrimaryButton(title: "Analyze Photo", systemImage: "sparkles") {
                         analyzeCapturedPhoto()
                     }
+                    .disabled(captureViewModel.phase.isBusy)
                 }
             case .failed(let failure):
                 VStack(spacing: 10) {
@@ -295,7 +295,7 @@ struct CaptureView: View {
                 Spacer()
             }
             .padding(14)
-            .background(Color(.secondarySystemBackground), in: RoundedRectangle(cornerRadius: 12))
+            .background(Color(.secondarySystemBackground), in: RoundedRectangle(cornerRadius: AppTheme.cardCornerRadius))
         case .ready:
             if let session = scanSessionStore.readySession {
                 ScanStatusPanel(
@@ -357,6 +357,9 @@ struct CaptureView: View {
                 imageData: data,
                 captureMode: selectedCaptureMode
             )
+            if case .reviewing = captureViewModel.phase {
+                scanSessionStore.cancelSession()
+            }
         } catch is CancellationError {
             return
         } catch {
@@ -481,7 +484,7 @@ private struct ScanStatusPanel: View {
             Spacer(minLength: 0)
         }
         .padding(14)
-        .background(Color(.secondarySystemBackground), in: RoundedRectangle(cornerRadius: 12))
+        .background(Color(.secondarySystemBackground), in: RoundedRectangle(cornerRadius: AppTheme.cardCornerRadius))
     }
 }
 
@@ -693,6 +696,6 @@ private struct FlowActionRow: View {
                 .foregroundStyle(.tertiary)
         }
         .padding(16)
-        .background(Color(.secondarySystemBackground), in: RoundedRectangle(cornerRadius: 12))
+        .background(Color(.secondarySystemBackground), in: RoundedRectangle(cornerRadius: AppTheme.cardCornerRadius))
     }
 }

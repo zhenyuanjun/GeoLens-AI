@@ -192,20 +192,15 @@ struct SamplesListView: View {
                     .foregroundStyle(.secondary)
             }
             .padding(12)
-            .background(Color(.secondarySystemBackground), in: RoundedRectangle(cornerRadius: 10))
+            .background(Color(.secondarySystemBackground), in: RoundedRectangle(cornerRadius: AppTheme.cardCornerRadius))
         }
         .buttonStyle(.plain)
     }
 
     private var loadingState: some View {
-        VStack(spacing: 12) {
-            ProgressView()
-            Text("Loading samples")
-                .font(.subheadline)
-                .foregroundStyle(.secondary)
+        SectionBlock(title: "Samples", systemImage: "clock") {
+            LoadingState(message: "Loading samples")
         }
-        .frame(maxWidth: .infinity)
-        .padding(24)
         .sampleListRowStyle()
     }
 

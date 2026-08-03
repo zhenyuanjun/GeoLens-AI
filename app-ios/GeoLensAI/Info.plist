@@ -24,6 +24,8 @@
 	<string>$(CURRENT_PROJECT_VERSION)</string>
 	<key>GeoLensBackendURL</key>
 	<string>$(GEOLENS_BACKEND_URL)</string>
+	<key>GeoLensAppleSignInEnabled</key>
+	<string>$(GEOLENS_APPLE_SIGN_IN_ENABLED)</string>
 	<key>LSApplicationCategoryType</key>
 	<string>public.app-category.productivity</string>
 	<key>LSRequiresIPhoneOS</key>

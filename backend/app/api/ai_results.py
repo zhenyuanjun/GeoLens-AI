@@ -10,6 +10,7 @@ from sqlalchemy.orm import Session
 
 from app.api.openapi_responses import CREATED_RESPONSE, OK_RESPONSE, VALIDATION_ERROR_RESPONSE, not_found_response
 from app.db.session import get_db
+from app.api.auth import get_current_user, require_sample_access
 from app.models.ai_result import AIResult
 from app.models.sample import Sample
 from app.schemas.ai_result import AIResultCreate, AIResultRead
@@ -80,10 +81,8 @@ def _build_mock_analysis(sample: Sample) -> dict[str, Any]:
     status_code=status.HTTP_201_CREATED,
     responses={**CREATED_RESPONSE, **not_found_response("Sample not found"), **VALIDATION_ERROR_RESPONSE},
 )
-def analyze_sample(id: UUID, db: Session = Depends(get_db)) -> AIResult:
-    sample = db.get(Sample, id)
-    if sample is None:
-        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Sample not found")
+def analyze_sample(id: UUID, db: Session = Depends(get_db), current_user=Depends(get_current_user)) -> AIResult:
+    sample = require_sample_access(db, id, current_user)
 
     ai_result = AIResult(sample_id=id, **_build_mock_analysis(sample))
     sample.status = "analyzed"
@@ -99,10 +98,9 @@ def analyze_sample(id: UUID, db: Session = Depends(get_db)) -> AIResult:
     status_code=status.HTTP_201_CREATED,
     responses={**CREATED_RESPONSE, **not_found_response("Sample not found"), **VALIDATION_ERROR_RESPONSE},
 )
-def create_ai_result(id: UUID, payload: AIResultCreate, db: Session = Depends(get_db)) -> AIResult:
+def create_ai_result(id: UUID, payload: AIResultCreate, db: Session = Depends(get_db), current_user=Depends(get_current_user)) -> AIResult:
     """Persist an analysis result that was already produced by the field-observation endpoint."""
-    if db.get(Sample, id) is None:
-        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Sample not found")
+    require_sample_access(db, id, current_user)
 
     values = payload.model_dump(exclude={"field_observation"})
     if payload.confidence_score is not None:
@@ -123,9 +121,8 @@ def create_ai_result(id: UUID, payload: AIResultCreate, db: Session = Depends(ge
     response_model=list[AIResultRead],
     responses={**OK_RESPONSE, **not_found_response("Sample not found"), **VALIDATION_ERROR_RESPONSE},
 )
-def list_ai_results(id: UUID, db: Session = Depends(get_db)) -> list[AIResult]:
-    if db.get(Sample, id) is None:
-        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Sample not found")
+def list_ai_results(id: UUID, db: Session = Depends(get_db), current_user=Depends(get_current_user)) -> list[AIResult]:
+    require_sample_access(db, id, current_user)
 
     statement = select(AIResult).where(AIResult.sample_id == id).order_by(AIResult.created_at.desc())
     return list(db.scalars(statement))

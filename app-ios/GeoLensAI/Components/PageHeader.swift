@@ -19,9 +19,11 @@ struct PageHeader: View {
             Text(subtitle)
                 .font(.subheadline)
                 .foregroundStyle(.secondary)
+                .fixedSize(horizontal: false, vertical: true)
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .padding(.horizontal)
         .padding(.top, 16)
+        .accessibilityElement(children: .combine)
     }
 }

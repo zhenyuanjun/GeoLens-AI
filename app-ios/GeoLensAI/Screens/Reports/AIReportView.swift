@@ -157,7 +157,7 @@ private struct ReportAtAGlanceCard: View {
                     .tint(.teal)
             }
             .padding(12)
-            .background(Color(.secondarySystemBackground).opacity(0.72), in: RoundedRectangle(cornerRadius: 10))
+            .background(Color(.secondarySystemBackground).opacity(0.72), in: RoundedRectangle(cornerRadius: AppTheme.cardCornerRadius))
 
             VStack(alignment: .leading, spacing: 6) {
                 Text("Summary")
@@ -369,7 +369,7 @@ private struct ReportUncertaintyView: View {
             Spacer(minLength: 0)
         }
         .padding(12)
-        .background(Color.indigo.opacity(0.08), in: RoundedRectangle(cornerRadius: 10))
+        .background(Color.indigo.opacity(0.08), in: RoundedRectangle(cornerRadius: AppTheme.cardCornerRadius))
     }
 }
 

@@ -23,12 +23,10 @@ final class SaveSampleSubmissionViewModel: ObservableObject {
         draftStore: SaveSampleDraftStore,
         repository: any GeoLensRepository
     ) async {
-        debugSubmission("submit() entered")
         state = .submitting
 
         do {
             let request = try draftStore.sampleCreateRequestForSubmission()
-            debugSubmission("Prepared sample \(request.sampleNumber); calling repository.saveSample() (remote flow begins with POST /samples)")
             let linkedScan = draftStore.draft.linkedScanSession
             let persistenceRequest = SamplePersistenceRequest(
                 sample: request,
@@ -38,12 +36,10 @@ final class SaveSampleSubmissionViewModel: ObservableObject {
             )
             let result = try await repository.saveSample(persistenceRequest)
             state = .succeeded(result)
-            debugSubmission("Repository save succeeded for sample \(result.sample.id.uuidString)")
         } catch {
             let failure = AppFailure.presenting(error, context: .save)
             draftStore.markSubmissionFailed(failure)
             state = .failed(failure)
-            debugSubmission("Submission failed safely: \(failure.kind)")
         }
     }
 
@@ -51,9 +47,4 @@ final class SaveSampleSubmissionViewModel: ObservableObject {
         state = .idle
     }
 
-    private func debugSubmission(_ message: String) {
-        #if DEBUG
-        print("[GeoLensAI][SaveSampleSubmission] \(message)")
-        #endif
-    }
 }

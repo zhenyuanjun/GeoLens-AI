@@ -78,21 +78,34 @@ struct AIResultView: View {
                         tint: .orange
                     )
 
-                    PrimaryButton(title: failure.primaryActionTitle, systemImage: "arrow.clockwise") {
-                        Task {
-                            await scanSessionStore.analyzeCurrentSession(
-                                using: environment.makeAIAnalyzer(),
-                                fieldObservationStore: environment.fieldObservationStore
-                            )
+                    if failure.kind == .quotaExceeded {
+                        PrimaryButton(title: "View Plan", systemImage: "person.crop.circle") {
+                            navigation.selectedTab = .account
                         }
-                    }
 
-                    Button {
-                        retakePhoto()
-                    } label: {
-                        SecondaryActionLabel(title: "Retake Photo", systemImage: "camera.viewfinder")
+                        Button {
+                            navigation.selectedTab = .analysis
+                        } label: {
+                            SecondaryActionLabel(title: "Cancel", systemImage: "xmark.circle")
+                        }
+                        .buttonStyle(.plain)
+                    } else {
+                        PrimaryButton(title: failure.primaryActionTitle, systemImage: "arrow.clockwise") {
+                            Task {
+                                await scanSessionStore.analyzeCurrentSession(
+                                    using: environment.makeAIAnalyzer(),
+                                    fieldObservationStore: environment.fieldObservationStore
+                                )
+                            }
+                        }
+
+                        Button {
+                            retakePhoto()
+                        } label: {
+                            SecondaryActionLabel(title: "Retake Photo", systemImage: "camera.viewfinder")
+                        }
+                        .buttonStyle(.plain)
                     }
-                    .buttonStyle(.plain)
                 }
             }
         } else {

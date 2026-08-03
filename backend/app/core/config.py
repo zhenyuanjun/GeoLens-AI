@@ -12,6 +12,11 @@ class Settings(BaseSettings):
     database_url: str = "postgresql+psycopg://geolens:geolens@localhost:5432/geolens"
     sample_image_root: str = "data/sample-images"
     cors_allowed_origins: str = ""
+    billing_enabled: bool = False
+    billing_environment: str = "testflight"
+    admin_api_token: str = ""
+    apple_client_id: str = ""
+    auth_secret: str = ""
     app_env: str = Field(
         default="development",
         validation_alias=AliasChoices("APP_ENV", "ENVIRONMENT", "FASTAPI_ENV"),

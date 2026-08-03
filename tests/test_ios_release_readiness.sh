@@ -55,5 +55,9 @@ fi
 
 assert_contains "$IOS_ROOT/Info.plist" 'GeoLens AI uses the camera to photograph rock samples for analysis.'
 assert_contains "$IOS_ROOT/Info.plist" 'Choose rock or microscope photos from your library for analysis.'
+assert_contains "$PROJECT_ROOT/app-ios/GeoLensAI.Release.xcconfig" 'GEOLENS_BACKEND_URL = https:/$()/api.geolens.ai'
+assert_contains "$PROJECT_ROOT/app-ios/GeoLensAI.Release.xcconfig" 'GEOLENS_APPLE_SIGN_IN_ENABLED = YES'
+assert_contains "$PROJECT_ROOT/app-ios/GeoLensAI/Config/AppConfiguration.swift" 'URL(string: "https://api.geolens.ai")!'
+assert_contains "$PROJECT_ROOT/app-ios/GeoLensAI/Services/AccountSession.swift" 'UIApplication.shared.connectedScenes'
 
 echo "Validated first-time copy, recovery navigation, empty states, report order, and release permission text."

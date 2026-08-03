@@ -81,13 +81,7 @@ struct ReportsDashboardView: View {
         switch viewModel.state {
         case .idle, .loading:
             SectionBlock(title: "Saved Reports", systemImage: "tray.full") {
-                HStack(spacing: 10) {
-                    ProgressView()
-                    Text("Loading saved analysis reports")
-                        .font(.subheadline)
-                        .foregroundStyle(.secondary)
-                    Spacer()
-                }
+                LoadingState(message: "Loading saved reports")
             }
         case .loaded(let samples):
             SectionBlock(title: "Saved Reports", systemImage: "tray.full") {
@@ -193,6 +187,7 @@ private struct ReportDashboardRow: View {
         }
         .contentShape(Rectangle())
         .padding(.vertical, 2)
+        .accessibilityElement(children: .combine)
     }
 
     private var potentialColor: Color {

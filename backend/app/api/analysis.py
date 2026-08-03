@@ -4,8 +4,12 @@ from typing import Optional, TypeVar
 
 from fastapi import APIRouter, Depends, File, Form, HTTPException, UploadFile, status
 from pydantic import BaseModel, ValidationError
+from sqlalchemy.orm import Session
 
+from app.api.auth import get_current_user
 from app.api.openapi_responses import OK_RESPONSE, VALIDATION_ERROR_RESPONSE, bad_request_response, domain_error_response
+from app.db.session import get_db
+from app.models import User
 from app.schemas.field_observation import CaptureMetadata, FieldObservation
 from app.services.image_upload_validation import (
     ImageTooLargeError,
@@ -19,6 +23,7 @@ from app.services.openai_responses_service import (
     OpenAIResponsesService,
     OpenAIResponsesTimeoutError,
 )
+from app.services.usage_limits import UsageQuotaExceededError, enforce_ai_quota, record_ai_usage
 
 router = APIRouter(tags=["analysis"])
 
@@ -43,6 +48,7 @@ def get_openai_responses_service() -> OpenAIResponsesService:
         **bad_request_response("Image upload must not be empty"),
         413: domain_error_response("Image too large", ["Image must be 15 MB or smaller"]),
         415: domain_error_response("Unsupported media type", ["Uploaded file must be JPEG, PNG, or HEIC"]),
+        429: domain_error_response("Monthly AI quota exceeded", ["Monthly AI analysis quota exceeded"]),
         502: domain_error_response(
             "AI provider error",
             [
@@ -58,6 +64,8 @@ async def analyze_field_observation(
     image: UploadFile = File(...),
     field_observation: Optional[str] = Form(default=None),
     capture_metadata: Optional[str] = Form(default=None),
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
     service: OpenAIResponsesService = Depends(get_openai_responses_service),
 ) -> FieldObservation:
     image_bytes = await image.read()
@@ -89,12 +97,29 @@ async def analyze_field_observation(
     observation = parsed_observation or FieldObservation.initial(capture_metadata=parsed_metadata)
 
     try:
-        return await service.analyze_field_observation(
+        enforce_ai_quota(db, current_user)
+    except UsageQuotaExceededError as exc:
+        raise HTTPException(
+            status_code=status.HTTP_429_TOO_MANY_REQUESTS,
+            detail={
+                "message": "Monthly AI analysis quota exceeded",
+                "planCode": exc.summary.plan.code,
+                "monthlyAIQuota": exc.summary.quota,
+                "currentMonthUsage": exc.summary.used,
+                "remainingQuota": exc.summary.remaining,
+                "periodStart": exc.summary.period_start.isoformat(),
+            },
+        ) from exc
+
+    try:
+        result = await service.analyze_field_observation(
             image_bytes=image_bytes,
             image_media_type=image.content_type,
             field_observation=observation,
             capture_metadata=parsed_metadata,
         )
+        record_ai_usage(db, current_user)
+        return result
     except OpenAIResponsesTimeoutError as exc:
         raise HTTPException(
             status_code=status.HTTP_504_GATEWAY_TIMEOUT,

@@ -8,7 +8,22 @@ from fastapi import FastAPI, Request
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 
-from app.api import ai_results, analysis, feedback, health, lab_results, projects, reports, sample_photos, samples
+from app.api import (
+    admin,
+    ai_results,
+    analysis,
+    auth,
+    config,
+    feedback,
+    health,
+    lab_results,
+    projects,
+    reports,
+    sample_photos,
+    samples,
+    subscriptions,
+    usage,
+)
 from app.core.config import get_settings
 from app.db.session import get_db
 from app.services.demo_bootstrap import bootstrap_demo_data
@@ -63,6 +78,11 @@ def create_app(*, enable_demo_bootstrap: bool | None = None) -> FastAPI:
         )
 
     app.include_router(health.router)
+    app.include_router(config.router)
+    app.include_router(admin.router)
+    app.include_router(auth.router)
+    app.include_router(usage.router)
+    app.include_router(subscriptions.router)
     app.include_router(projects.router)
     app.include_router(samples.router)
     app.include_router(sample_photos.router)

@@ -42,7 +42,8 @@ struct SampleCard: View {
             }
         }
         .padding(16)
-        .background(Color(.secondarySystemBackground), in: RoundedRectangle(cornerRadius: 12))
+        .background(Color(.secondarySystemBackground), in: RoundedRectangle(cornerRadius: AppTheme.cardCornerRadius))
+        .accessibilityElement(children: .combine)
     }
 }
 

@@ -92,7 +92,7 @@ def test_list_reports_requires_existing_sample(client: TestClient) -> None:
     assert response.json()["detail"] == "Sample not found"
 
 
-def test_create_report_requires_existing_user(client: TestClient, project_id: str) -> None:
+def test_create_report_uses_authenticated_user(client: TestClient, project_id: str, user_id: UUID) -> None:
     sample_id = _create_sample(client, project_id, sample_number="00137")
 
     response = client.post(
@@ -103,5 +103,5 @@ def test_create_report_requires_existing_user(client: TestClient, project_id: st
         },
     )
 
-    assert response.status_code == 404
-    assert response.json()["detail"] == "User not found"
+    assert response.status_code == 201
+    assert response.json()["generated_by"] == str(user_id)
