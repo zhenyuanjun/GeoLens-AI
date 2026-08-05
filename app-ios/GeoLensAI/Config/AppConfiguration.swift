@@ -325,12 +325,14 @@ final class AppEnvironment: ObservableObject {
     let accountSession: AccountSession
     let accountService: AccountService
     let subscriptionManager: SubscriptionManager
+    let imageLoader: AuthenticatedImageLoader
     private let apiClient: APIClient
 
     init(configuration: AppConfiguration = .current) {
         self.configuration = configuration
         accountSession = AccountSession()
         apiClient = APIClient(baseURL: configuration.backendBaseURL, identityProvider: accountSession)
+        imageLoader = AuthenticatedImageLoader(apiClient: apiClient)
         accountService = AccountService(apiClient: apiClient, accountSession: accountSession)
         subscriptionManager = SubscriptionManager(accountService: accountService)
         imageStorageService = ImageStorageService()

@@ -3,6 +3,8 @@ import UIKit
 
 struct RepresentativeImageView: View {
     @EnvironmentObject private var environment: AppEnvironment
+    @State private var loadedImage: UIImage?
+    @State private var isLoading = false
 
     let image: RepresentativeImage?
     let height: CGFloat
@@ -39,24 +41,37 @@ struct RepresentativeImageView: View {
                 }
             } else if let scheme = imageURL.scheme?.lowercased(),
                       scheme == "http" || scheme == "https" {
-                AsyncImage(url: imageURL) { phase in
-                    switch phase {
-                    case .empty:
+                Group {
+                    if let loadedImage {
+                        fittedImage(Image(uiImage: loadedImage))
+                    } else if isLoading {
                         ProgressView()
                             .frame(maxWidth: .infinity, maxHeight: .infinity)
-                    case .success(let loadedImage):
-                        fittedImage(loadedImage)
-                    case .failure:
-                        placeholder(title: "Image unavailable", systemImage: "photo.badge.exclamationmark")
-                    @unknown default:
+                    } else {
                         placeholder(title: "Image unavailable", systemImage: "photo.badge.exclamationmark")
                     }
+                }
+                .task(id: imageURL) {
+                    await loadImage(from: imageURL)
                 }
             } else {
                 placeholder(title: "No sample photo", systemImage: "photo.on.rectangle.angled")
             }
         } else {
             placeholder(title: "No sample photo", systemImage: "photo.on.rectangle.angled")
+        }
+    }
+
+    private func loadImage(from url: URL) async {
+        loadedImage = nil
+        isLoading = true
+        defer { isLoading = false }
+        do {
+            loadedImage = try await environment.imageLoader.image(from: url)
+        } catch is CancellationError {
+            return
+        } catch {
+            loadedImage = nil
         }
     }
 

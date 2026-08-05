@@ -89,6 +89,25 @@ final class APIClient {
         )
     }
 
+    func fetchImageData(from url: URL) async throws -> Data {
+        var request = URLRequest(url: url)
+        request.httpMethod = "GET"
+        request.timeoutInterval = 30
+        request.setValue("image/*", forHTTPHeaderField: "Accept")
+        for (name, value) in identityProvider?.identityHeaders() ?? [:] {
+            request.setValue(value, forHTTPHeaderField: name)
+        }
+
+        let (data, response) = try await urlSession.data(for: request)
+        guard let httpResponse = response as? HTTPURLResponse else {
+            throw APIError.invalidResponse
+        }
+        guard (200..<300).contains(httpResponse.statusCode) else {
+            throw APIError.requestFailed(statusCode: httpResponse.statusCode, message: nil)
+        }
+        return data
+    }
+
     private func send<Response: Decodable>(
         _ endpoint: APIEndpoint,
         bodyData: Data?,

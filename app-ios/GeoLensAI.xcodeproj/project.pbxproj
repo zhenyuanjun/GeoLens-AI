@@ -53,6 +53,7 @@
 		A10000000000000000000044 /* ZoomableImageView.swift in Sources */ = {isa = PBXBuildFile; fileRef = A20000000000000000000045 /* ZoomableImageView.swift */; };
 		A10000000000000000000045 /* StoredCapturedImage.swift in Sources */ = {isa = PBXBuildFile; fileRef = A20000000000000000000046 /* StoredCapturedImage.swift */; };
 		A10000000000000000000046 /* ImageStorageService.swift in Sources */ = {isa = PBXBuildFile; fileRef = A20000000000000000000047 /* ImageStorageService.swift */; };
+		A10000000000000000000060 /* AuthenticatedImageLoader.swift in Sources */ = {isa = PBXBuildFile; fileRef = A20000000000000000000060 /* AuthenticatedImageLoader.swift */; };
 		A10000000000000000000047 /* FieldObservation.swift in Sources */ = {isa = PBXBuildFile; fileRef = A20000000000000000000048 /* FieldObservation.swift */; };
 		A10000000000000000000048 /* FieldObservationStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = A20000000000000000000049 /* FieldObservationStore.swift */; };
 		A10000000000000000000049 /* RemoteAIAnalyzer.swift in Sources */ = {isa = PBXBuildFile; fileRef = A20000000000000000000050 /* RemoteAIAnalyzer.swift */; };
@@ -138,6 +139,7 @@
 		A20000000000000000000057 /* RepresentativeImageView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RepresentativeImageView.swift; sourceTree = "<group>"; };
 		A20000000000000000000058 /* FailurePresentation.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FailurePresentation.swift; sourceTree = "<group>"; };
 		A20000000000000000000059 /* AsyncTimeout.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AsyncTimeout.swift; sourceTree = "<group>"; };
+		A20000000000000000000060 /* AuthenticatedImageLoader.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AuthenticatedImageLoader.swift; sourceTree = "<group>"; };
 		A20000000000000000000060 /* Assets.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = Assets.xcassets; sourceTree = "<group>"; };
 		A20000000000000000000061 /* Account.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Account.swift; sourceTree = "<group>"; };
 		A20000000000000000000062 /* KeychainIdentityStore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = KeychainIdentityStore.swift; sourceTree = "<group>"; };
@@ -357,6 +359,7 @@
 		A40000000000000000000017 /* Services */ = {
 			isa = PBXGroup;
 			children = (
+				A20000000000000000000060 /* AuthenticatedImageLoader.swift */,
 				A20000000000000000000047 /* ImageStorageService.swift */,
 				A20000000000000000000049 /* FieldObservationStore.swift */,
 				A20000000000000000000054 /* AIReportMapper.swift */,
@@ -494,6 +497,7 @@
 				A10000000000000000000044 /* ZoomableImageView.swift in Sources */,
 				A10000000000000000000045 /* StoredCapturedImage.swift in Sources */,
 				A10000000000000000000046 /* ImageStorageService.swift in Sources */,
+				A10000000000000000000060 /* AuthenticatedImageLoader.swift in Sources */,
 				A10000000000000000000047 /* FieldObservation.swift in Sources */,
 				A10000000000000000000048 /* FieldObservationStore.swift in Sources */,
 				A10000000000000000000049 /* RemoteAIAnalyzer.swift in Sources */,
@@ -644,7 +648,7 @@
 				ASSETCATALOG_COMPILER_GENERATE_SWIFT_ASSET_SYMBOL_EXTENSIONS = YES;
 				CODE_SIGN_ENTITLEMENTS = GeoLensAI/GeoLensAI.entitlements;
 				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 4;
+				CURRENT_PROJECT_VERSION = 5;
 				DEVELOPMENT_ASSET_PATHS = "";
 				DEVELOPMENT_TEAM = "$(GEOLENS_DEVELOPMENT_TEAM)";
 				ENABLE_PREVIEWS = YES;
@@ -679,7 +683,7 @@
 				ASSETCATALOG_COMPILER_GENERATE_SWIFT_ASSET_SYMBOL_EXTENSIONS = YES;
 				CODE_SIGN_ENTITLEMENTS = GeoLensAI/GeoLensAI.entitlements;
 				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 4;
+				CURRENT_PROJECT_VERSION = 5;
 				DEVELOPMENT_ASSET_PATHS = "";
 				DEVELOPMENT_TEAM = 8R9D266856;
 				ENABLE_PREVIEWS = YES;
