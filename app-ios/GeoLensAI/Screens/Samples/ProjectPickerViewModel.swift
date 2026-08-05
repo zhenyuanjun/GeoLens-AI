@@ -34,4 +34,23 @@ final class ProjectPickerViewModel: ObservableObject {
             )
         }
     }
+
+    func createProject(
+        name: String,
+        description: String?,
+        locationText: String?,
+        userID: UUID,
+        repository: any GeoLensRepository
+    ) async throws -> ProjectDTO {
+        let project = try await repository.createProject(
+            ProjectCreateRequestDTO(
+                userID: userID,
+                name: name,
+                description: description,
+                locationText: locationText
+            )
+        )
+        state = .loaded([project] + projects)
+        return project
+    }
 }

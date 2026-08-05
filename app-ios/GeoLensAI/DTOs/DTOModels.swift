@@ -20,6 +20,20 @@ struct ProjectDTO: Codable, Identifiable, Equatable {
     }
 }
 
+struct ProjectCreateRequestDTO: Encodable {
+    let userID: UUID
+    let name: String
+    let description: String?
+    let locationText: String?
+
+    enum CodingKeys: String, CodingKey {
+        case userID = "user_id"
+        case name
+        case description
+        case locationText = "location_text"
+    }
+}
+
 struct SampleDTO: Codable, Identifiable, Equatable {
     let id: UUID
     let projectID: UUID

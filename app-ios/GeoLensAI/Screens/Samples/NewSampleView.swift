@@ -11,6 +11,7 @@ struct NewSampleView: View {
     @StateObject private var submissionViewModel = SaveSampleSubmissionViewModel()
     @State private var createdSamplePreview: SamplePreview?
     @State private var submissionValidationMessage: String?
+    @State private var showingCreateProject = false
 
     private let sampleTypes = ["Ore", "Rock", "Core", "Gravel", "Unknown"]
 
@@ -85,6 +86,27 @@ struct NewSampleView: View {
         }
         .task {
             await loadProjectsIfNeeded()
+        }
+        .sheet(isPresented: $showingCreateProject) {
+            CreateProjectSheet { name, description, location in
+                guard let userID = environment.accountSession.identity?.userID else {
+                    return
+                }
+                do {
+                    let project = try await projectPickerViewModel.createProject(
+                        name: name,
+                        description: description,
+                        locationText: location,
+                        userID: userID,
+                        repository: environment.repository
+                    )
+                    saveSampleDraftStore.draft.projectID = project.id
+                    saveSampleDraftStore.draft.projectName = project.name
+                    showingCreateProject = false
+                } catch {
+                    throw error
+                }
+            }
         }
         .onChange(of: scanSessionStore.readySession?.scanID) { _, _ in
             saveSampleDraftStore.seed(from: scanSessionStore.readySession)
@@ -197,13 +219,18 @@ struct NewSampleView: View {
                     .foregroundStyle(.secondary)
 
                 Button {
+                    showingCreateProject = true
+                } label: {
+                    Label("Create Project", systemImage: "plus")
+                }
+                .buttonStyle(.borderedProminent)
+
+                Button {
                     Task {
                         await projectPickerViewModel.loadProjects(repository: environment.repository)
                         resolveDraftProjectIfNeeded()
                     }
-                } label: {
-                    Label("Try Again", systemImage: "arrow.clockwise")
-                }
+                } label: { Label("Refresh", systemImage: "arrow.clockwise") }
             }
         case .failed(let failure):
             VStack(alignment: .leading, spacing: 8) {
@@ -547,6 +574,74 @@ private struct SaveDraftRow: View {
             Text(value)
                 .font(.subheadline)
         }
+    }
+}
+
+private struct CreateProjectSheet: View {
+    @Environment(\.dismiss) private var dismiss
+    let onCreate: (String, String?, String?) async throws -> Void
+    @State private var name = ""
+    @State private var description = ""
+    @State private var location = ""
+    @State private var errorMessage: String?
+    @State private var isSaving = false
+
+    var body: some View {
+        NavigationStack {
+            Form {
+                Section("Project Details") {
+                    TextField("Project Name", text: $name)
+                    TextField("Description (Optional)", text: $description, axis: .vertical)
+                        .lineLimit(3...5)
+                    TextField("Location (Optional)", text: $location)
+                }
+
+                if let errorMessage {
+                    SaveValidationError(message: errorMessage)
+                }
+            }
+            .navigationTitle("Create Project")
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) {
+                    Button("Cancel") { dismiss() }
+                }
+                ToolbarItem(placement: .confirmationAction) {
+                    Button("Create") {
+                        Task {
+                            let trimmedName = name.trimmingCharacters(in: .whitespacesAndNewlines)
+                            guard !trimmedName.isEmpty else {
+                                errorMessage = "Enter a project name."
+                                return
+                            }
+
+                            isSaving = true
+                            errorMessage = nil
+                            do {
+                                try await onCreate(
+                                    trimmedName,
+                                    description.nilIfEmpty,
+                                    location.nilIfEmpty
+                                )
+                            } catch {
+                                errorMessage = AppFailure.presenting(error, context: .loading).displayMessage
+                                isSaving = false
+                            }
+                        }
+                    }
+                    .disabled(isSaving || name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+                }
+            }
+            .overlay {
+                if isSaving { ProgressView("Creating project…") }
+            }
+        }
+    }
+}
+
+private extension String {
+    var nilIfEmpty: String? {
+        let value = trimmingCharacters(in: .whitespacesAndNewlines)
+        return value.isEmpty ? nil : value
     }
 }
 

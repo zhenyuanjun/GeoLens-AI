@@ -15,6 +15,7 @@ struct SamplePersistenceResult: Equatable {
 
 protocol GeoLensRepository {
     func listProjects() async throws -> [ProjectDTO]
+    func createProject(_ request: ProjectCreateRequestDTO) async throws -> ProjectDTO
     func listSamples(projectID: UUID?) async throws -> [SampleDTO]
     func createSample(_ request: SampleCreateRequestDTO) async throws -> SampleDTO
     func saveSample(_ request: SamplePersistenceRequest) async throws -> SamplePersistenceResult

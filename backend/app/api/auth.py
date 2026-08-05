@@ -115,6 +115,10 @@ def delete_current_user(
 def _current_user_response(user: User) -> CurrentUserResponse:
     secret = get_settings().auth_secret
     if not secret:
+        logger.error(
+            "Authentication response unavailable: AUTH_SECRET is not configured; "
+            "Apple identity was processed but no GeoLens session token can be issued"
+        )
         raise HTTPException(status_code=status.HTTP_503_SERVICE_UNAVAILABLE, detail="Authentication is not configured")
     token = jwt.encode(
         {"sub": str(user.id), "exp": datetime.now(timezone.utc) + timedelta(days=30)},

@@ -28,6 +28,18 @@ final class MockRepository: GeoLensRepository {
         ]
     }
 
+    func createProject(_ request: ProjectCreateRequestDTO) async throws -> ProjectDTO {
+        ProjectDTO(
+            id: UUID(),
+            userID: request.userID,
+            name: request.name,
+            description: request.description,
+            locationText: request.locationText,
+            createdAt: Date(),
+            updatedAt: Date()
+        )
+    }
+
     func listSamples(projectID: UUID?) async throws -> [SampleDTO] {
         let samples = (createdSamples + sampleDTOs())
             .filter { !deletedSampleIDs.contains($0.id) }
