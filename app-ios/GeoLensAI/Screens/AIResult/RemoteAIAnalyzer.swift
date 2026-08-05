@@ -24,12 +24,16 @@ struct RemoteAIAnalyzer: AIAnalyzer {
         session: ScanSession,
         context: AIAnalysisContext
     ) async throws -> AIAnalysisResult {
+        print("[GeoLensAI][Analysis] started scan=\(session.scanID.uuidString)")
         guard fileManager.fileExists(atPath: image.localURL.path) else {
+            print("[GeoLensAI][Analysis] stopped: image file missing")
             throw ImageStorageError.missingImageFile(image.localURL)
         }
 
+        print("[GeoLensAI][Analysis] loading usage before analysis request")
         let usage = try await accountService.loadUsage()
         if usage.isQuotaExhausted {
+            print("[GeoLensAI][Analysis] stopped: quota exhausted")
             throw AccountError.quotaExceeded(usage)
         }
 
@@ -49,6 +53,8 @@ struct RemoteAIAnalyzer: AIAnalyzer {
             ],
             responseType: FieldObservation.self
         )
+
+        print("[GeoLensAI][Analysis] analysis response decoded")
 
         return AIAnalysisResult(
             analyzedAt: response.updatedAt,

@@ -44,7 +44,7 @@ enum BackendEnvironment: String {
         case .development:
             return nil
         case .production:
-            return URL(string: "https://api.geolens.ai")!
+            return URL(string: "https://geolens-ai.onrender.com")!
         }
     }
 
@@ -190,6 +190,13 @@ private struct BackendEndpoint {
     let source: String
 
     static func resolve(for environment: BackendEnvironment) -> BackendEndpoint {
+        // Production is deliberately immutable. This prevents an archive from
+        // inheriting a developer xcconfig, launch argument, or stale plist URL.
+        if environment == .production {
+            let url = URL(string: "https://geolens-ai.onrender.com")!
+            return BackendEndpoint(url: url, source: "production fixed")
+        }
+
         if let endpoint = configuredEndpoint(for: environment) {
             return endpoint
         }
@@ -277,7 +284,7 @@ private struct BackendEndpoint {
                 """
                 [GeoLensAI] \(backendURLKey) must use HTTPS for \(environment.rawValue).
                 Plain HTTP is allowed only for simulator localhost or a private LAN address in development.
-                Use a private LAN URL, an HTTPS development endpoint, or a production URL such as https://api.geolens.ai.
+                Use a private LAN URL or an HTTPS development endpoint.
                 Current value: \(rawValue)
                 """
             )
@@ -329,9 +336,7 @@ final class AppEnvironment: ObservableObject {
         imageStorageService = ImageStorageService()
         fieldObservationStore = FieldObservationStore()
 
-        #if DEBUG
         Self.logDebugDiagnostics(configuration: configuration)
-        #endif
 
         switch configuration.dataMode {
         case .mock:
@@ -359,11 +364,9 @@ final class AppEnvironment: ObservableObject {
         }
     }
 
-    #if DEBUG
     private static func logDebugDiagnostics(configuration: AppConfiguration) {
         print("[GeoLensAI] configuration=\(configuration.backendEnvironment.rawValue) backend=\(configuration.backendBaseURL.absoluteString) source=\(configuration.backendURLSource)")
         print("[GeoLensAI] appleSignInEnabled=\(configuration.appleSignInEnabled)")
         print("[GeoLensAI] billing is controlled by backend /config and remains disabled for RC testing unless explicitly changed server-side.")
     }
-    #endif
 }

@@ -28,6 +28,9 @@ final class AccountService {
             .joined(separator: " ")
             .nilIfEmpty
 
+        let tokenParts = identityToken?.split(separator: ".").count ?? 0
+        print("[GeoLensAI][AppleAuth] credential received subjectPresent=true identityTokenPresent=\(identityToken != nil) identityTokenLength=\(identityToken?.count ?? 0) jwtParts=\(tokenParts) emailPresent=\(credential.email?.nilIfEmpty != nil) namePresent=\(displayName != nil)")
+
         let response = try await apiClient.send(
             .authApple,
             body: AppleAuthRequestDTO(
@@ -39,6 +42,7 @@ final class AccountService {
             responseType: BackendUserDTO.self
         )
         let identity = response.identity
+        print("[GeoLensAI][AppleAuth] backend authentication succeeded userID=\(identity.userID.uuidString)")
         try accountSession.updateIdentity(identity)
         return identity
     }

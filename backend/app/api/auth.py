@@ -4,6 +4,7 @@ from typing import Optional
 from uuid import UUID
 
 from datetime import datetime, timedelta, timezone
+import logging
 import jwt
 from fastapi import APIRouter, Depends, Header, HTTPException, Response, status
 from pydantic import BaseModel, ConfigDict, Field
@@ -17,6 +18,7 @@ from app.services.apple_identity import AppleIdentityVerificationError, verify_a
 from app.services.usage_limits import get_or_create_anonymous_user, get_or_create_apple_user
 
 router = APIRouter(prefix="/auth", tags=["auth"])
+logger = logging.getLogger(__name__)
 
 
 class AppleIdentityRequest(BaseModel):
@@ -69,15 +71,26 @@ def read_current_user(current_user: User = Depends(get_current_user)) -> Current
 def begin_apple_identity(request: AppleIdentityRequest, db: Session = Depends(get_db)) -> CurrentUserResponse:
     subject = request.subject
     email = request.email
+    logger.info(
+        "Apple auth request subject_present=%s identity_token_present=%s identity_token_length=%s email_present=%s name_present=%s",
+        bool(subject.strip()),
+        bool(request.identity_token),
+        len(request.identity_token) if request.identity_token else 0,
+        bool(email),
+        bool(request.name),
+    )
     if get_settings().apple_client_id and not request.identity_token:
+        logger.error("Apple auth rejected: identity token required configured_client_id=%s", get_settings().apple_client_id)
         raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Apple identity token is required")
 
     if request.identity_token:
         try:
             verified_identity = verify_apple_identity_token(request.identity_token)
         except AppleIdentityVerificationError as exc:
+            logger.error("Apple auth rejected during token verification reason=%s", exc)
             raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail=str(exc)) from exc
         if verified_identity.subject != request.subject:
+            logger.error("Apple auth rejected: token subject mismatch request_subject_present=true")
             raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Apple identity subject mismatch")
         email = email or verified_identity.email
 

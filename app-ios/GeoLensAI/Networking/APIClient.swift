@@ -96,25 +96,31 @@ final class APIClient {
         responseType: Response.Type
     ) async throws -> Response {
         let request = try makeRequest(endpoint, bodyData: bodyData, contentType: contentType)
+        print("[GeoLensAI][Network] request created method=\(request.httpMethod ?? "?") url=\(request.url?.absoluteString ?? "<nil>")")
         let data: Data
         let response: URLResponse
 
         do {
+            print("[GeoLensAI][Network] request started url=\(request.url?.absoluteString ?? "<nil>")")
             (data, response) = try await urlSession.data(for: request)
         } catch is CancellationError {
             throw CancellationError()
         } catch let error as URLError {
+            print("[GeoLensAI][Network] transport error url=\(request.url?.absoluteString ?? "<nil>") code=\(error.code.rawValue)")
             if error.code == .cancelled, Task.isCancelled {
                 throw CancellationError()
             }
             throw APIError.transport(error.code.rawValue)
         } catch {
+            print("[GeoLensAI][Network] transport error url=\(request.url?.absoluteString ?? "<nil>")")
             throw APIError.transport(nil)
         }
 
         guard let httpResponse = response as? HTTPURLResponse else {
             throw APIError.invalidResponse
         }
+
+        print("[GeoLensAI][Network] response received status=\(httpResponse.statusCode) url=\(request.url?.absoluteString ?? "<nil>")")
 
         guard (200..<300).contains(httpResponse.statusCode) else {
             throw APIError.requestFailed(
@@ -130,6 +136,7 @@ final class APIClient {
         do {
             return try decoder.decode(Response.self, from: data)
         } catch {
+            print("[GeoLensAI][Network] decoding error status=\(httpResponse.statusCode) url=\(request.url?.absoluteString ?? "<nil>")")
             throw APIError.decodingFailed
         }
     }
